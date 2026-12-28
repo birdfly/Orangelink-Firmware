@@ -20,12 +20,16 @@ export interface PackageSelection {
   hw: Version | null;
 }
 
+export const FILE_TOO_LARGE_CODE = 'FILE_TOO_LARGE' as const;
+
 const MAX_ZIP_BYTES = 2 * 1024 * 1024;
 
 async function readBytes(uri: string): Promise<Uint8Array> {
   const f = new File(uri);
   if (typeof f.size === 'number' && f.size > MAX_ZIP_BYTES) {
-    throw new Error(getMessages().runtime.fileTooLarge);
+    const err = new Error(getMessages().runtime.fileTooLarge) as Error & { code?: string };
+    err.code = FILE_TOO_LARGE_CODE;
+    throw err;
   }
   return new Uint8Array(await f.arrayBuffer());
 }

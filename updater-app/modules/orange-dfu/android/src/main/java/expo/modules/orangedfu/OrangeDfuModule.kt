@@ -162,7 +162,8 @@ class OrangeDfuModule : Module() {
     Function("getPreferredLanguages") {
       val out = mutableListOf<String>()
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        val list: LocaleList = appContext.reactContext?.resources?.configuration?.locales
+        val list: LocaleList = appContext.currentActivity?.resources?.configuration?.locales
+          ?: appContext.reactContext?.resources?.configuration?.locales
           ?: LocaleList.getDefault()
         for (i in 0 until list.size()) {
           out.add(list.get(i).toLanguageTag())

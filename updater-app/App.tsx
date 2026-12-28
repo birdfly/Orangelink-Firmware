@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import { Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScanScreen } from './src/ui/screens/ScanScreen';
 import { DeviceScreen } from './src/ui/screens/DeviceScreen';
 import { UpgradeScreen } from './src/ui/screens/UpgradeScreen';
@@ -24,7 +25,8 @@ const STEP_INDEX: Record<Screen['name'], number> = {
   result: 3,
 };
 
-export default function App() {
+function AppShell() {
+  const insets = useSafeAreaInsets();
   const locale = useLocale();
   const m = getMessages(locale);
   const [screen, setScreen] = useState<Screen>({ name: 'scan' });
@@ -36,11 +38,12 @@ export default function App() {
   );
 
   const steps = [m.steps.short.scan, m.steps.short.device, m.steps.short.upgrade, m.steps.short.result];
+  const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar barStyle="dark-content" />
-      <View style={appStyles.header}>
+      <View style={[appStyles.header, { paddingTop: topInset + 10 }]}>
         <View style={appStyles.brandRow}>
           <View style={appStyles.brandMark}>
             <View style={appStyles.brandMarkInner} />
@@ -49,6 +52,7 @@ export default function App() {
           {screen.name === 'device' ? (
             <Pressable
               accessibilityRole="button"
+              hitSlop={12}
               onPress={home}
               style={({ pressed }) => [appStyles.backPill, pressed && { opacity: 0.7 }]}
             >
@@ -73,13 +77,20 @@ export default function App() {
           <ResultScreen target={screen.target} pkgVersion={screen.pkg.version} result={screen.result} onHome={home} />
         )}
       </View>
-    </SafeAreaView>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <AppShell />
+    </SafeAreaProvider>
   );
 }
 
 const appStyles = StyleSheet.create({
   header: {
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) + 10 : 10,
     paddingBottom: 14,
     paddingHorizontal: 18,
     borderBottomWidth: 1,
@@ -113,13 +124,13 @@ const appStyles = StyleSheet.create({
     flex: 1,
   },
   backPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 999,
     backgroundColor: '#F3F4F6',
   },
   backPillText: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '600',
     color: colors.sub,
   },

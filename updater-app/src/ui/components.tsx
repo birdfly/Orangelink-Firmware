@@ -4,11 +4,13 @@ import {
   Animated,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
   ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const colors = {
   bg: '#F4F5F7',
@@ -52,6 +54,20 @@ const BADGE_PALETTE: Record<BadgeTone, { bg: string; fg: string; border: string 
   brand: { bg: colors.primarySoft, fg: colors.primary, border: colors.primaryBorder },
   neutral: { bg: '#F3F4F6', fg: colors.sub, border: colors.border },
 };
+
+export function ScreenScroll({ children }: { children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <ScrollView
+      contentContainerStyle={{
+        padding: 16,
+        paddingBottom: Math.max(insets.bottom, 12) + 20,
+      }}
+    >
+      {children}
+    </ScrollView>
+  );
+}
 
 export function Card({
   children,
@@ -182,7 +198,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: isDisabled, busy: !!loading }}
       disabled={isDisabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -291,13 +307,32 @@ export function KV({
   );
 }
 
-export function SignalBars({ rssi }: { rssi: number | null }) {
+export function SignalBars({
+  rssi,
+  labels,
+}: {
+  rssi: number | null;
+  labels?: { strong: string; good: string; fair: string; weak: string };
+}) {
   if (rssi == null) return null;
   const level = rssi >= -65 ? 4 : rssi >= -78 ? 3 : rssi >= -88 ? 2 : 1;
   const activeColor = level >= 3 ? colors.okDot : level === 2 ? colors.warnDot : colors.dangerDot;
+  const quality = labels
+    ? level === 4
+      ? labels.strong
+      : level === 3
+        ? labels.good
+        : level === 2
+          ? labels.fair
+          : labels.weak
+    : undefined;
   const heights = [5, 8, 11, 14];
   return (
-    <View style={styles.signalWrap}>
+    <View
+      style={styles.signalWrap}
+      accessible
+      accessibilityLabel={quality ? `${quality}, ${rssi} dBm` : `${rssi} dBm`}
+    >
       <View style={styles.signalBars}>
         {heights.map((h, idx) => (
           <View
@@ -319,30 +354,41 @@ export function SignalBars({ rssi }: { rssi: number | null }) {
 
 export function BatteryPill({ percent, unknownLabel }: { percent: number | null; unknownLabel: string }) {
   const valid = percent != null && Number.isFinite(percent);
-  const clamped = valid ? Math.max(0, Math.min(100, percent)) : 0;
-  const tint = !valid
-    ? colors.muted
-    : clamped <= 20
-      ? colors.dangerDot
-      : clamped <= 40
-        ? colors.warnDot
-        : colors.okDot;
+  if (!valid) {
+    return (
+      <Text
+        style={styles.batteryUnknownText}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+      >
+        {unknownLabel}
+      </Text>
+    );
+  }
+  const clamped = Math.max(0, Math.min(100, percent));
+  const tint = clamped <= 20 ? colors.dangerDot : clamped <= 40 ? colors.warnDot : colors.okDot;
   return (
     <View style={styles.batteryWrap}>
       <View style={[styles.batteryBody, { borderColor: tint }]}>
-        {valid ? (
-          <View
-            style={{
-              width: `${Math.max(8, clamped)}%`,
-              height: '100%',
-              borderRadius: 1.5,
-              backgroundColor: tint,
-            }}
-          />
-        ) : null}
+        <View
+          style={{
+            width: `${Math.max(8, clamped)}%`,
+            height: '100%',
+            borderRadius: 1.5,
+            backgroundColor: tint,
+          }}
+        />
       </View>
       <View style={[styles.batteryCap, { backgroundColor: tint }]} />
-      <Text style={[styles.batteryText, { color: tint }]}>{valid ? `${clamped}%` : unknownLabel}</Text>
+      <Text
+        style={[styles.batteryText, { color: tint }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+      >
+        {clamped}%
+      </Text>
     </View>
   );
 }
@@ -572,14 +618,15 @@ export const styles = StyleSheet.create({
   signalWrap: { alignItems: 'flex-end' },
   signalBars: { flexDirection: 'row', alignItems: 'flex-end', height: 14, marginBottom: 2 },
   signalText: { fontSize: 11, color: colors.muted, fontVariant: ['tabular-nums'] },
-  batteryWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  batteryWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', maxWidth: '100%' },
   batteryBody: {
-    width: 26,
+    width: 24,
     height: 13,
     borderRadius: 3,
     borderWidth: 1.5,
     padding: 1.5,
     justifyContent: 'center',
+    flexShrink: 0,
   },
   batteryCap: {
     width: 2.5,
@@ -587,9 +634,17 @@ export const styles = StyleSheet.create({
     borderTopRightRadius: 1.5,
     borderBottomRightRadius: 1.5,
     marginLeft: 1,
-    marginRight: 5,
+    marginRight: 4,
+    flexShrink: 0,
   },
-  batteryText: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  batteryText: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], flexShrink: 1 },
+  batteryUnknownText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.muted,
+    textAlign: 'center',
+    maxWidth: '100%',
+  },
   heroCircle: {
     width: 68,
     height: 68,
@@ -624,7 +679,7 @@ export const styles = StyleSheet.create({
   },
   stepNum: { fontSize: 10.5, fontWeight: '700', color: colors.muted, fontVariant: ['tabular-nums'] },
   stepCheck: { fontSize: 11, fontWeight: '800', color: '#FFFFFF', lineHeight: 13 },
-  stepLabel: { fontSize: 12, color: colors.muted, fontWeight: '500' },
+  stepLabel: { fontSize: 12, color: colors.muted, fontWeight: '500', flexShrink: 1 },
   stepLine: {
     flex: 1,
     height: 1.5,

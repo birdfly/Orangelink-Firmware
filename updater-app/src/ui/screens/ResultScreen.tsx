@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { findDevice, readDeviceInfo } from '../../ble/bleClient';
 import { useLocale } from '../../app/locale';
 import { getMessages } from '../../core/i18n';
+import { abortMessage, resolveDfuFailure } from '../../core/dfuErrors';
 import { evaluatePostCheck, PostCheckInput } from '../../core/postCheck';
 import { Candidate, planPostCheckTarget } from '../../core/deviceMatch';
 import { Version, formatVersion } from '../../core/version';
 import type { DfuRunResult, DfuTarget } from '../../dfu/dfuRunner';
-import { Body, Button, Card, HeroIcon, KV, Notice, Title, colors } from '../components';
+import { Body, Button, Card, HeroIcon, KV, Notice, ScreenScroll, Title, colors } from '../components';
 
 const PLATFORM: 'ios' | 'android' = Platform.OS === 'ios' ? 'ios' : 'android';
 
@@ -113,10 +114,10 @@ export function ResultScreen({
   }, [foundForNote, target.mode, target.id, locale]);
 
   if (result.outcome === 'failed') {
-    const f = result.failure;
+    const f = resolveDfuFailure(result.source, locale);
     const isCritical = f.kind === 'bootloader_rejected' || f.kind === 'package_error';
     return (
-      <ScrollView contentContainerStyle={resStyles.container}>
+      <ScreenScroll>
         <Card tone={isCritical ? 'danger' : 'warn'}>
           <HeroIcon tone={isCritical ? 'block' : 'warn'} />
           <Title center>{f.title}</Title>
@@ -125,25 +126,25 @@ export function ResultScreen({
           {!f.rescanRecovery && f.canRetry && <Button label={r.backAndRetryButton} onPress={onHome} />}
           {!f.canRetry && <Button label={r.backHomeButton} kind="secondary" onPress={onHome} />}
         </Card>
-      </ScrollView>
+      </ScreenScroll>
     );
   }
 
   if (result.outcome === 'aborted') {
     return (
-      <ScrollView contentContainerStyle={resStyles.container}>
+      <ScreenScroll>
         <Card tone="warn">
           <HeroIcon tone="warn" />
           <Title center>{r.abortedTitle}</Title>
-          <Notice level="warn">{result.message}</Notice>
+          <Notice level="warn">{abortMessage(result.ctx, locale)}</Notice>
           <Button label={r.backToScanButton} onPress={onHome} />
         </Card>
-      </ScrollView>
+      </ScreenScroll>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={resStyles.container}>
+    <ScreenScroll>
       <Card tone={checking || !post ? 'default' : post.passed ? 'ok' : 'warn'}>
         {checking || !post ? (
           <>
@@ -184,7 +185,7 @@ export function ResultScreen({
         )}
         <Button label={r.backHomeButton} kind="ghost" onPress={onHome} disabled={checking} />
       </Card>
-    </ScrollView>
+    </ScreenScroll>
   );
 }
 

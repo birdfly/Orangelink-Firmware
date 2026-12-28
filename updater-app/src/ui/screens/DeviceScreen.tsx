@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { DeviceInfo, readDeviceInfo, requestNotificationPermission } from '../../ble/bleClient';
-import { PackageSelection, loadBundledPackage, loadLocalPackage, pickZipFile } from '../../app/firmwareSource';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { DeviceInfo, READ_VERSION_TIMEOUT_CODE, readDeviceInfo, requestNotificationPermission } from '../../ble/bleClient';
+import {
+  FILE_TOO_LARGE_CODE,
+  PackageSelection,
+  loadBundledPackage,
+  loadLocalPackage,
+  pickZipFile,
+} from '../../app/firmwareSource';
 import { useLocale } from '../../app/locale';
 import { getMessages } from '../../core/i18n';
 import { GateChecklist, evaluateGate, getChecklistLabels } from '../../core/gate';
@@ -15,6 +21,7 @@ import {
   CheckRow,
   KV,
   Notice,
+  ScreenScroll,
   SectionHeader,
   StatusBadge,
   colors,
@@ -42,11 +49,16 @@ export function DeviceScreen({
   const checklistLabels = getChecklistLabels(locale);
   const recovery = target.mode === 'recovery';
 
+  type InfoErrorState = { kind: 'timeout' } | { kind: 'raw'; message: string };
+  type PkgErrorState =
+    | { source: 'bundled' | 'file'; kind: 'file_too_large' }
+    | { source: 'bundled' | 'file'; kind: 'raw'; message: string };
+
   const [info, setInfo] = useState<DeviceInfo | null>(null);
   const [infoState, setInfoState] = useState<'idle' | 'loading' | 'error'>(recovery ? 'idle' : 'loading');
-  const [infoError, setInfoError] = useState<string | null>(null);
+  const [infoError, setInfoError] = useState<InfoErrorState | null>(null);
   const [pkg, setPkg] = useState<PackageSelection | null>(null);
-  const [pkgError, setPkgError] = useState<string | null>(null);
+  const [pkgError, setPkgError] = useState<PkgErrorState | null>(null);
   const [pkgLoading, setPkgLoading] = useState(true);
   const [checklist, setChecklist] = useState<GateChecklist>(EMPTY_CHECKLIST);
   const [reflashConfirmed, setReflashConfirmed] = useState(false);
@@ -61,7 +73,11 @@ export function DeviceScreen({
       setInfoState('idle');
     } catch (e) {
       setInfo(null);
-      setInfoError(String((e as Error)?.message ?? e));
+      if ((e as { code?: string })?.code === READ_VERSION_TIMEOUT_CODE) {
+        setInfoError({ kind: 'timeout' });
+      } else {
+        setInfoError({ kind: 'raw', message: String((e as Error)?.message ?? e) });
+      }
       setInfoState('error');
     }
   }, [recovery, target.id]);
@@ -75,7 +91,11 @@ export function DeviceScreen({
       setPkg(await loadBundledPackage());
     } catch (e) {
       setPkg(null);
-      setPkgError(getMessages().deviceScreen.readBundledError(String((e as Error)?.message ?? e)));
+      if ((e as { code?: string })?.code === FILE_TOO_LARGE_CODE) {
+        setPkgError({ source: 'bundled', kind: 'file_too_large' });
+      } else {
+        setPkgError({ source: 'bundled', kind: 'raw', message: String((e as Error)?.message ?? e) });
+      }
     } finally {
       setPkgLoading(false);
       setReflashConfirmed(false);
@@ -93,7 +113,11 @@ export function DeviceScreen({
       setPkg(await loadLocalPackage(file));
     } catch (e) {
       setPkg(null);
-      setPkgError(getMessages().deviceScreen.readFileError(String((e as Error)?.message ?? e)));
+      if ((e as { code?: string })?.code === FILE_TOO_LARGE_CODE) {
+        setPkgError({ source: 'file', kind: 'file_too_large' });
+      } else {
+        setPkgError({ source: 'file', kind: 'raw', message: String((e as Error)?.message ?? e) });
+      }
     } finally {
       setPkgLoading(false);
     }
@@ -156,8 +180,17 @@ export function DeviceScreen({
     [pkg, locale],
   );
 
+  const infoErrorText = infoError
+    ? d.readFailed(infoError.kind === 'timeout' ? m.runtime.readVersionTimeout : infoError.message)
+    : null;
+  const pkgErrorText = pkgError
+    ? pkgError.source === 'bundled'
+      ? d.readBundledError(pkgError.kind === 'file_too_large' ? m.runtime.fileTooLarge : pkgError.message)
+      : d.readFileError(pkgError.kind === 'file_too_large' ? m.runtime.fileTooLarge : pkgError.message)
+    : null;
+
   return (
-    <ScrollView contentContainerStyle={devStyles.container}>
+    <ScreenScroll>
       <Card tone={recovery ? 'warn' : 'default'}>
         <SectionHeader
           title={target.name}
@@ -199,7 +232,7 @@ export function DeviceScreen({
           </>
         ) : (
           <>
-            <Notice level="block">{d.readFailed(infoError ?? '')}</Notice>
+            <Notice level="block">{infoErrorText}</Notice>
             <Body muted style={{ marginTop: 8 }}>
               {d.readFailedHint}
             </Body>
@@ -228,7 +261,7 @@ export function DeviceScreen({
         )}
         {pkg && (
           <>
-            {info && pkg.version ? (
+            {info && pkg.version && pkg.report.ok ? (
               <View style={devStyles.upgradeBanner}>
                 <Text style={devStyles.upgradeBannerLabel}>{d.upgradePreviewLabel}</Text>
                 <View style={devStyles.upgradeVersions}>
@@ -258,7 +291,7 @@ export function DeviceScreen({
             )}
           </>
         )}
-        {pkgError && <Notice level="block">{pkgError}</Notice>}
+        {pkgErrorText && <Notice level="block">{pkgErrorText}</Notice>}
         <Button label={d.pickLocalZip} kind="ghost" onPress={pickLocal} style={{ marginTop: 12 }} />
         {pkg?.source === 'custom' && <Button label={d.useBundled} kind="secondary" onPress={selectBundled} />}
       </Card>
@@ -293,7 +326,7 @@ export function DeviceScreen({
         <Button label={d.startUpdate} onPress={start} disabled={!gate.canStart} />
         <Button label={d.backToScan} kind="ghost" onPress={onBack} />
       </Card>
-    </ScrollView>
+    </ScreenScroll>
   );
 }
 
@@ -319,6 +352,8 @@ const devStyles = StyleSheet.create({
   },
   statCell: {
     flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 4,
     alignItems: 'center',
   },
   statDivider: {

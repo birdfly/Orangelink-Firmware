@@ -201,6 +201,8 @@ async function writeRx(deviceId: string, bytes: readonly number[]): Promise<void
   }
 }
 
+export const READ_VERSION_TIMEOUT_CODE = 'READ_VERSION_TIMEOUT' as const;
+
 /**
  * Connect, read FW/HW (version frame or ≥3.3 status push, whichever first) and BAS battery, then disconnect.
  * Always leaves factory mode (0xCC) and disconnects, also on error.
@@ -216,7 +218,11 @@ export async function readDeviceInfo(deviceId: string, frameTimeoutMs = 6000): P
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const framePromise = new Promise<DeviceFrame>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(getMessages().runtime.readVersionTimeout)), frameTimeoutMs);
+      timer = setTimeout(() => {
+        const err = new Error(getMessages().runtime.readVersionTimeout) as Error & { code?: string };
+        err.code = READ_VERSION_TIMEOUT_CODE;
+        reject(err);
+      }, frameTimeoutMs);
       sub = ble.monitorCharacteristicForDevice(deviceId, NUS_SERVICE_UUID, NUS_TX_CHAR_UUID, (err, ch) => {
         if (err) {
           reject(err);

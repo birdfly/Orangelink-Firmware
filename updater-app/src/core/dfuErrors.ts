@@ -199,3 +199,38 @@ export function abortMessage(ctx: DfuContext, locale?: Locale): string {
   }
   return dm.abortBeforeBootloader;
 }
+
+/** Structured source kept in UI state so failure messages re-localize cleanly on live OS language switches. */
+export type DfuFailureSource =
+  | { type: 'native'; err: NativeDfuError; ctx: DfuContext; manualRecoveryHint?: boolean }
+  | { type: 'revalidate_failed'; inRecovery: boolean }
+  | { type: 'unexpected'; rawMessage: string };
+
+export function resolveDfuFailure(source: DfuFailureSource, locale?: Locale): DfuFailure {
+  const msg = getMessages(locale);
+  switch (source.type) {
+    case 'native': {
+      const f = classifyDfuError(source.err, source.ctx, locale);
+      if (source.manualRecoveryHint) {
+        return { ...f, message: `${f.message}${msg.runtime.manualRecoveryHint}` };
+      }
+      return f;
+    }
+    case 'revalidate_failed':
+      return {
+        kind: 'package_error',
+        title: msg.runtime.revalidateFailedTitle,
+        message: source.inRecovery ? msg.runtime.revalidateFailedInRecovery : msg.runtime.revalidateFailedBefore,
+        canRetry: false,
+        rescanRecovery: source.inRecovery,
+      };
+    case 'unexpected':
+      return {
+        kind: 'transfer_interrupted',
+        title: msg.upgradeScreen.unexpectedTitle,
+        message: msg.upgradeScreen.unexpectedMessage(source.rawMessage),
+        canRetry: true,
+        rescanRecovery: true,
+      };
+  }
+}

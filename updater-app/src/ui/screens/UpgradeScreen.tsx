@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { DfuRunResult, DfuRunner, DfuTarget } from '../../dfu/dfuRunner';
-import type { DfuStateName } from '../../core/dfuErrors';
+import { DfuFailureSource, DfuStateName, resolveDfuFailure } from '../../core/dfuErrors';
 import { PackageSelection, revalidatePackage } from '../../app/firmwareSource';
 import { useLocale } from '../../app/locale';
 import { getMessages } from '../../core/i18n';
-import { Button, Card, Notice, PulseDot, StatusBadge, colors } from '../components';
+import { Button, Card, Notice, PulseDot, ScreenScroll, StatusBadge, colors } from '../components';
 
 type StageKey = DfuStateName | 'preparing' | 'searchingRecovery';
 
@@ -71,16 +71,14 @@ export function UpgradeScreen({
       )
       .then(onFinished)
       .catch((e: unknown) => {
-        const um = getMessages().upgradeScreen;
+        const source: DfuFailureSource = {
+          type: 'unexpected',
+          rawMessage: String((e as Error)?.message ?? e),
+        };
         onFinished({
           outcome: 'failed',
-          failure: {
-            kind: 'transfer_interrupted',
-            title: um.unexpectedTitle,
-            message: um.unexpectedMessage(String((e as Error)?.message ?? e)),
-            canRetry: true,
-            rescanRecovery: true,
-          },
+          source,
+          failure: resolveDfuFailure(source),
         });
       });
   }, [target, pkg, onFinished]);
@@ -111,7 +109,7 @@ export function UpgradeScreen({
   const activeMilestone = milestoneIndex(stageKey);
 
   return (
-    <ScrollView contentContainerStyle={upgStyles.container}>
+    <ScreenScroll>
       <Card style={upgStyles.heroCard}>
         <View style={upgStyles.statusRow}>
           <PulseDot color={colors.primary} size={8} />
@@ -150,6 +148,9 @@ export function UpgradeScreen({
                   ]}
                 />
                 <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
                   style={[
                     upgStyles.milestoneLabel,
                     done && { color: colors.ok, fontWeight: '600' },
@@ -167,7 +168,7 @@ export function UpgradeScreen({
         <Notice level="info">{u.keepAwakeNotice}</Notice>
         <Button label={u.cancelButton} kind="danger" onPress={() => confirmAbort.current()} style={{ marginTop: 16 }} />
       </Card>
-    </ScrollView>
+    </ScreenScroll>
   );
 }
 

@@ -95,14 +95,14 @@ cd android && ./gradlew assembleRelease
 2. 先安装新版 CocoaPods：`brew install cocoapods`（需要 ≥ 1.15；本机 `/usr/local/bin/pod` 是 1.8.4，太旧，
    会报 `undefined method 'build_type'`。构建验证时用的是装在临时 GEM_HOME 里的 1.16.2，没有改全局环境）。
    然后 `npx expo prebuild --clean`，`cd ios && pod install`。
-3. `open ios/OrangeLink.xcworkspace`，在 Signing & Capabilities 中选择你的 Team。
+3. `open ios/OrangeLinkUpdater.xcworkspace`，在 Signing & Capabilities 中选择你的 Team。
 4. 选择 "Any iOS Device (arm64)" → Product → Archive → Distribute App → App Store Connect → 上传，然后在 TestFlight 中分发。
 5. 也可以用 EAS：`npx eas-cli@latest build -p ios --profile production` + `eas submit`。
 
 编译检查（不签名）：
 
 ```bash
-xcodebuild -workspace ios/OrangeLink.xcworkspace -scheme OrangeLink -sdk iphonesimulator \
+xcodebuild -workspace ios/OrangeLinkUpdater.xcworkspace -scheme OrangeLinkUpdater -sdk iphonesimulator \
   -configuration Release CODE_SIGNING_ALLOWED=NO build
 ```
 

@@ -4,7 +4,7 @@ import { MESSAGES, getLocale, getMessages, resolveLocale, setLocale, subscribeLo
 import { formatVersion } from '../version';
 import { verifyDfuPackage } from '../dfuPackage';
 import { evaluateGate, getChecklistLabels } from '../gate';
-import { abortMessage, classifyDfuError, DfuContext } from '../dfuErrors';
+import { abortMessage, classifyDfuError, DfuContext, resolveDfuFailure } from '../dfuErrors';
 import { evaluatePostCheck } from '../postCheck';
 import { planPostCheckTarget } from '../deviceMatch';
 
@@ -204,6 +204,25 @@ describe('dual-language core APIs (en + zh)', () => {
         expect(zh.reason).toMatch(CJK);
       }
     }
+  });
+
+  it('resolveDfuFailure re-localizes all failure source types cleanly', () => {
+    const sources = [
+      { type: 'native' as const, err: { platform: 'ios' as const, code: 202 }, ctx: UPLOAD, manualRecoveryHint: true },
+      { type: 'native' as const, err: { platform: 'ios' as const, code: 26 }, ctx: UPLOAD },
+      { type: 'revalidate_failed' as const, inRecovery: false },
+      { type: 'revalidate_failed' as const, inRecovery: true },
+      { type: 'unexpected' as const, rawMessage: 'boom' },
+    ];
+    for (const src of sources) {
+      const en = resolveDfuFailure(src, 'en');
+      const zh = resolveDfuFailure(src, 'zh');
+      expect(en.kind).toBe(zh.kind);
+      expect(en.title + en.message).not.toMatch(CJK);
+      expect(zh.title + zh.message).toMatch(CJK);
+    }
+    expect(resolveDfuFailure(sources[0], 'en').message).toContain('Recovery Devices');
+    expect(resolveDfuFailure(sources[0], 'zh').message).toContain('待恢复');
   });
 
   it('getMessages() defaults to current active locale', () => {

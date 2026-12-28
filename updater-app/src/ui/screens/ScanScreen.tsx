@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   BtStatus,
   FoundDevice,
@@ -17,6 +17,7 @@ import {
   HeroIcon,
   Notice,
   PulseDot,
+  ScreenScroll,
   SectionHeader,
   SignalBars,
   StatusBadge,
@@ -74,8 +75,15 @@ export function ScanScreen({ onSelect }: { onSelect: (t: DfuTarget) => void }) {
   const nameJoiner = locale === 'zh' ? '、' : ', ';
   const quoteNames = sysConnected.map((d) => (locale === 'zh' ? `“${d.name}”` : `"${d.name}"`)).join(nameJoiner);
 
+  const signalLabels = {
+    strong: s.signalStrong,
+    good: s.signalGood,
+    fair: s.signalFair,
+    weak: s.signalWeak,
+  };
+
   return (
-    <ScrollView contentContainerStyle={scanStyles.container}>
+    <ScreenScroll>
       {(perm === 'denied' || bt === 'unauthorized') && (
         <Card tone="warn">
           <HeroIcon tone="warn" />
@@ -137,7 +145,7 @@ export function ScanScreen({ onSelect }: { onSelect: (t: DfuTarget) => void }) {
           </View>
         ) : (
           normal.map((d, idx) => (
-            <DeviceRow key={d.id} d={d} first={idx === 0} onPress={() => select(d)} />
+            <DeviceRow key={d.id} d={d} first={idx === 0} signalLabels={signalLabels} onPress={() => select(d)} />
           ))
         )}
       </Card>
@@ -152,7 +160,7 @@ export function ScanScreen({ onSelect }: { onSelect: (t: DfuTarget) => void }) {
             {s.recoveryBody}
           </Body>
           {recovery.map((d, idx) => (
-            <DeviceRow key={d.id} d={d} recovery first={idx === 0} onPress={() => select(d)} />
+            <DeviceRow key={d.id} d={d} recovery first={idx === 0} signalLabels={signalLabels} onPress={() => select(d)} />
           ))}
         </Card>
       )}
@@ -175,7 +183,7 @@ export function ScanScreen({ onSelect }: { onSelect: (t: DfuTarget) => void }) {
         ))}
         <Button label={s.rescan} kind="secondary" onPress={() => setScanKey((k) => k + 1)} style={{ marginTop: 14 }} />
       </Card>
-    </ScrollView>
+    </ScreenScroll>
   );
 }
 
@@ -183,11 +191,13 @@ function DeviceRow({
   d,
   recovery,
   first,
+  signalLabels,
   onPress,
 }: {
   d: FoundDevice;
   recovery?: boolean;
   first?: boolean;
+  signalLabels: { strong: string; good: string; fair: string; weak: string };
   onPress: () => void;
 }) {
   return (
@@ -218,7 +228,7 @@ function DeviceRow({
           {d.id}
         </Text>
       </View>
-      <SignalBars rssi={d.rssi} />
+      <SignalBars rssi={d.rssi} labels={signalLabels} />
       <Text style={scanStyles.chevron}>›</Text>
     </Pressable>
   );

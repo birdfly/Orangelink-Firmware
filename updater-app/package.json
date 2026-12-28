@@ -15,7 +15,8 @@
     "fflate": "^0.8.4",
     "react": "19.3.0",
     "react-native": "0.88.2",
-    "react-native-ble-plx": "^3.5.1"
+    "react-native-ble-plx": "^3.5.1",
+    "react-native-safe-area-context": "~5.11.1"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",

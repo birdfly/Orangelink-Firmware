@@ -38,6 +38,16 @@ function withDfuService(config) {
         'android:foregroundServiceType': 'connectedDevice',
       },
     });
+    // Prevent Activity destruction/recreation on system or per-app language switches during DFU.
+    const mainActivity = AndroidConfig.Manifest.getMainActivityOrThrow(cfg.modResults);
+    const existing = String(mainActivity.$['android:configChanges'] || '')
+      .split('|')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const flag of ['locale', 'layoutDirection']) {
+      if (!existing.includes(flag)) existing.push(flag);
+    }
+    mainActivity.$['android:configChanges'] = existing.join('|');
     return cfg;
   });
 }

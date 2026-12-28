@@ -10,15 +10,16 @@ import {
   classifyDfuError,
   DfuContext,
   DfuFailure,
+  DfuFailureSource,
   DfuStateName,
   MAX_APP_LEVEL_RETRIES,
   NativeDfuError,
+  resolveDfuFailure,
   shouldAutoRetry,
 } from '../core/dfuErrors';
 import { ALT_DFU_NAME_PREFIX } from '../core/constants';
 import { findDevice } from '../ble/bleClient';
 import { recoveryRetryCriteria } from '../core/deviceMatch';
-import { getMessages } from '../core/i18n';
 
 export interface DfuTarget {
   id: string;
@@ -28,8 +29,8 @@ export interface DfuTarget {
 
 export type DfuRunResult =
   | { outcome: 'completed'; finalDeviceId: string }
-  | { outcome: 'aborted'; message: string }
-  | { outcome: 'failed'; failure: DfuFailure };
+  | { outcome: 'aborted'; ctx: DfuContext; message: string }
+  | { outcome: 'failed'; failure: DfuFailure; source: DfuFailureSource };
 
 export interface DfuHandlers {
   onState: (s: DfuStateName) => void;
@@ -145,31 +146,29 @@ export class DfuRunner {
     let retries = 0;
     for (;;) {
       if (!(await verifyFile())) {
-        const rm = getMessages().runtime;
+        const source: DfuFailureSource = {
+          type: 'revalidate_failed',
+          inRecovery: retries > 0 || startedInRecovery0,
+        };
         return {
           outcome: 'failed',
-          failure: {
-            kind: 'package_error',
-            title: rm.revalidateFailedTitle,
-            message:
-              retries > 0 || startedInRecovery0 ? rm.revalidateFailedInRecovery : rm.revalidateFailedBefore,
-            canRetry: false,
-            rescanRecovery: retries > 0 || startedInRecovery0,
-          },
+          source,
+          failure: resolveDfuFailure(source),
         };
       }
       const r = await attemptOnce(current, fileUri, altName, startedInRecovery, handlers);
       if (r.type === 'completed') return { outcome: 'completed', finalDeviceId: current.id };
-      if (r.type === 'aborted') return { outcome: 'aborted', message: abortMessage(r.ctx) };
+      if (r.type === 'aborted') return { outcome: 'aborted', ctx: r.ctx, message: abortMessage(r.ctx) };
       const failure = classifyDfuError(r.err, r.ctx);
-      if (this.abortRequested) return { outcome: 'aborted', message: abortMessage(r.ctx) };
-      if (!shouldAutoRetry(PLATFORM, failure, retries)) return { outcome: 'failed', failure };
+      if (this.abortRequested) return { outcome: 'aborted', ctx: r.ctx, message: abortMessage(r.ctx) };
+      if (!shouldAutoRetry(PLATFORM, failure, retries)) {
+        return { outcome: 'failed', source: { type: 'native', err: r.err, ctx: r.ctx }, failure };
+      }
+      const manualSource: DfuFailureSource = { type: 'native', err: r.err, ctx: r.ctx, manualRecoveryHint: true };
       const manual: DfuRunResult = {
         outcome: 'failed',
-        failure: {
-          ...failure,
-          message: `${failure.message}${getMessages().runtime.manualRecoveryHint}`,
-        },
+        source: manualSource,
+        failure: resolveDfuFailure(manualSource),
       };
       if (!criteria) return manual;
       retries += 1;
@@ -181,7 +180,7 @@ export class DfuRunner {
         timeoutMs: 20000,
         isCancelled: () => this.abortRequested,
       });
-      if (this.abortRequested) return { outcome: 'aborted', message: abortMessage(r.ctx) };
+      if (this.abortRequested) return { outcome: 'aborted', ctx: r.ctx, message: abortMessage(r.ctx) };
       if (!best) return manual;
       current = { id: best.id, name: best.name, mode: 'recovery' };
       startedInRecovery = true;
