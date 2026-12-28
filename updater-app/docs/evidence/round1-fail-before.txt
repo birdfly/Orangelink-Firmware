@@ -1,0 +1,58 @@
+# round1 fail-before: new/changed tests vs stub deviceMatch.ts / mergeAdvertisement + unchanged implementations
+# 2026-12-22T10:57:27Z  HEAD 0f4f422
+PASS src/core/__tests__/constants.test.ts
+PASS src/core/__tests__/deviceFrames.test.ts
+PASS src/core/__tests__/gate.test.ts
+FAIL src/core/__tests__/scanFilter.test.ts
+    ✕ keeps the earlier non-empty name when a later packet has none, updates rssi
+    ✕ adds a name that only arrives in a later scan response
+    ✕ unions service UUIDs from advertisement and scan response
+    ✕ first packet (no previous record)
+FAIL src/core/__tests__/deviceMatch.test.ts
+    ✕ preferId given but absent → null even if exactly one other device is around (1 ms)
+    ✕ preferName given but absent → null even if exactly one other device is around
+    ✕ preferId given and present → that device
+    ✕ preferName given and present → that device
+    ✕ preferId/preferName given → allowSingleFallback is ignored
+    ✕ no criteria → single fallback only when explicitly allowed
+    ✕ bootloader C0:11:22:33:44:56 → app C0:11:22:33:44:55
+    ✕ bootloader c0:11:22:33:44:0a → app C0:11:22:33:44:09
+    ✕ bootloader C0:11:22:33:44:00 → app C0:11:22:33:44:FF
+    ✕ app C0:11:22:33:44:55 → bootloader C0:11:22:33:44:56
+    ✕ app C0:11:22:33:44:FF → bootloader C0:11:22:33:44:00
+    ✕ "" → null
+    ✕ "not-a-mac" → null
+    ✕ "6E400001-B5A3-F393-E0A9-E50E24DCCA9E" → null
+    ✕ "C0:11:22:33:44" → null
+    ✕ started in recovery → only the same id, never an alt name
+    ✕ iOS normal start → exact alt name only
+    ✕ iOS normal start without alt name → cannot match safely
+    ✕ Android normal start → bootloader MAC (+1 on last octet)
+    ✕ never allows single-device fallback
+    ✕ normal start: target present → read exactly that id
+    ✕ normal start: another OrangeLink (maybe already 3.4) nearby but not the target → unverified, never read it
+    ✕ Android recovery start: reads only the app MAC derived from the bootloader MAC
+    ✕ Android recovery start: only another device nearby → unverified
+    ✕ iOS recovery start: exactly one normal device → requires user confirmation (not auto-read as exact)
+    ✕ iOS recovery start: zero or several normal devices → unverified
+    ✕ unverified reasons are Chinese
+FAIL src/core/__tests__/postCheck.test.ts
+    ✕ unconfirmed single nearby device already on 3.4 → NOT success, asks for confirmation (2 ms)
+    ✕ unconfirmed + unknown package version → NOT passed either
+FAIL src/core/__tests__/dfuErrors.test.ts
+    ✕ ios code 32 → bootloader_rejected (undefined) (1 ms)
+    ✕ android code 1036 → bootloader_rejected (3)
+    ✕ VERIFICATION_FAILED (ios 32 / android 0x040C) is a firmware hash failure, not a signature mismatch (1 ms)
+    ✕ INVALID_OBJECT (ios 15 / android 0x0205) mentions signature: nrf_dfu_validation_signature_check returns INVALID_OBJECT on a bad signature
+    ✕ ios Bluetooth turned off mid-transfer → recovery hint, ask to enable BT, NO auto retry (1 ms)
+    ✕ android Bluetooth turned off mid-transfer → recovery hint, ask to enable BT, NO auto retry
+  ● round 1 › VERIFICATION_FAILED (ios 32 / android 0x040C) is a firmware hash failure, not a signature mismatch
+FAIL src/core/__tests__/dfuPackage.test.ts
+    ✕ duplicate entry names (second app.bin tampered) are rejected (5 ms)
+    ✕ duplicate entry names with identical content are still rejected (4 ms)
+    ✕ Packet with both command(1) and signed_command(2) is rejected (3 ms)
+    ✕ non-zero sd_size is rejected (3 ms)
+    ✕ non-zero bl_size is rejected (3 ms)
+Test Suites: 5 failed, 3 passed, 8 total
+Tests:       44 failed, 173 passed, 217 total
+jest exit code: 1

@@ -1,0 +1,280 @@
+# round1 pass-after: all core tests after the round-1 fixes
+# 2026-12-22T11:01:27Z
+PASS src/core/__tests__/gate.test.ts
+  happy path
+    ✓ HW 1.1, FW 3.3, battery 80, verified 3.4, checklist done → allow (5 ms)
+  §1.2 HW must be exactly 1.1
+    ✓ HW 1.0 → block (1 ms)
+    ✓ HW 1.2 → block (16 ms)
+    ✓ HW 2.6 → block
+    ✓ HW 0.0 → block (1 ms)
+  §1.5 battery thresholds
+    ✓ 0% → block
+    ✓ 10% → block (11 ms)
+    ✓ 19% → block (1 ms)
+    ✓ 20% → block (2 ms)
+    ✓ 21% → warn but allowed
+    ✓ 30% → warn but allowed
+    ✓ 40% → warn but allowed (1 ms)
+    ✓ 41% → allow
+    ✓ 100% → allow
+    ✓ unreadable battery → block
+  §1.3 three-item checklist
+    ✓ unchecked rileyLinkDisconnected → block
+    ✓ unchecked noActiveBolus → block
+    ✓ unchecked nearbyAndPhoneCharged → block
+  §1.4 package must be verified
+    ✓ unverified package → block
+    ✓ no package → block
+  §1.6 version relations
+    ✓ device already 3.4 + package 3.4 → needs second confirmation, says 已是最新 (1 ms)
+    ✓ same version after second confirmation → allowed with warning
+    ✓ device 3.4 + package 3.3 → 降级 warning
+    ✓ package hw (from file name) differs from device HW → block
+    ✓ unknown package version → allowed with warning
+  normal mode without device info
+    ✓ → block
+  recovery-mode device (bootloader)
+    ✓ skips version/battery but allows with verified package
+    ✓ still requires a verified package
+    ✓ still requires the checklist (1 ms)
+    ✓ package for another HW (file name hw 2.6) → block
+  combined
+    ✓ reports every blocking reason, all in Chinese
+
+PASS src/core/__tests__/constants.test.ts
+  constants vs sources
+    ✓ xh5102 public key equals pk[64] in public_key_xh5102.c (3 ms)
+    ✓ bundled firmware file hash equals the ACCEPTANCE pin (1 ms)
+  bytes helpers vs Node Buffer
+    ✓ [] (11 ms)
+    ✓ [0] (1 ms)
+    ✓ [255,254]
+    ✓ [1,2,3]
+    ✓ [170,187,9,204]
+
+PASS src/core/__tests__/deviceFrames.test.ts
+  version response [0xBB,0x09,0xAA,fwMaj,fwMin,hwMaj,hwMin]
+    ✓ parses 3.4 / 1.1 (2 ms)
+    ✓ parses 3.2 / 2.6
+    ✓ ignores error responses (errCode != 0xAA)
+    ✓ ignores other request types
+    ✓ ignores truncated / overlong frames
+  status push (26 B) [0xDD,0xFE,0xAA,fwMaj,fwMin,hwMaj,hwMin,vH,vL,level,16B motion]
+    ✓ parses fw/hw/voltage/level (1 ms)
+    ✓ rejects wrong length
+    ✓ rejects wrong header
+  misc
+    ✓ empty / unrelated frames are ignored
+    ✓ query sequence matches ACCEPTANCE (0xAA then [0xBB,0x09], exit 0xCC)
+
+PASS src/core/__tests__/postCheck.test.ts
+  §1.7 success only when read-back FW equals package version
+    ✓ pkg 3.4, read 3.4 / HW 1.1 → 升级成功 (2 ms)
+    ✓ pkg 3.4, read 3.3 → not success (1 ms)
+    ✓ pkg 3.4, read 3.4 but HW 1.0 → not success
+  §2.6 read-back failed
+    ✓ pkg {"major": 3, "minor": 4}, no read-back → 传输已完成，未能复核 + 重新复核
+    ✓ pkg null, no read-back → 传输已完成，未能复核 + 重新复核 (1 ms)
+  §1.6 unknown package version
+    ✓ device online with HW 1.1 → passes, shows FW read truthfully, does not claim version match
+    ✓ device online but HW not 1.1 → not passed
+  round 1: identity of the read-back device (iOS recovery path)
+    ✓ unconfirmed single nearby device already on 3.4 → NOT success, asks for confirmation
+    ✓ unconfirmed + unknown package version → NOT passed either
+    ✓ user confirmed → success
+    ✓ unconfirmed but version mismatch → mismatch (never success) (1 ms)
+
+PASS src/core/__tests__/deviceMatch.test.ts
+  selectDevice: no silent fallback
+    ✓ preferId given but absent → null even if exactly one other device is around (2 ms)
+    ✓ preferName given but absent → null even if exactly one other device is around
+    ✓ preferId given and present → that device
+    ✓ preferName given and present → that device
+    ✓ preferId/preferName given → allowSingleFallback is ignored
+    ✓ no criteria → single fallback only when explicitly allowed (1 ms)
+  Android MAC relation (nrf_dfu_ble.c: addr[0] += 1, uint8 wrap, no carry)
+    ✓ bootloader C0:11:22:33:44:56 → app C0:11:22:33:44:55
+    ✓ bootloader c0:11:22:33:44:0a → app C0:11:22:33:44:09
+    ✓ bootloader C0:11:22:33:44:00 → app C0:11:22:33:44:FF
+    ✓ app C0:11:22:33:44:55 → bootloader C0:11:22:33:44:56
+    ✓ app C0:11:22:33:44:FF → bootloader C0:11:22:33:44:00
+    ✓ "" → null
+    ✓ "not-a-mac" → null (1 ms)
+    ✓ "6E400001-B5A3-F393-E0A9-E50E24DCCA9E" → null
+    ✓ "C0:11:22:33:44" → null
+  recoveryRetryCriteria
+    ✓ started in recovery → only the same id, never an alt name
+    ✓ iOS normal start → exact alt name only
+    ✓ iOS normal start without alt name → cannot match safely
+    ✓ Android normal start → bootloader MAC (+1 on last octet) (1 ms)
+    ✓ never allows single-device fallback
+  planPostCheckTarget
+    ✓ normal start: target present → read exactly that id
+    ✓ normal start: another OrangeLink (maybe already 3.4) nearby but not the target → unverified, never read it
+    ✓ Android recovery start: reads only the app MAC derived from the bootloader MAC
+    ✓ Android recovery start: only another device nearby → unverified
+    ✓ iOS recovery start: exactly one normal device → requires user confirmation (not auto-read as exact)
+    ✓ iOS recovery start: zero or several normal devices → unverified
+    ✓ unverified reasons are Chinese (1 ms)
+
+PASS src/core/__tests__/scanFilter.test.ts
+  normal OrangeLink = advertises IPS service, any name
+    ✓ {"name":"OrangePro","serviceUUIDs":["0235733B-99C5-4197-B856-69219C2A3845"]} → normal (2 ms)
+    ✓ {"name":"My Pump Link","serviceUUIDs":["0235733b-99c5-4197-b856-69219c2a3845"]} → normal
+    ✓ {"name":null,"localName":null,"serviceUUIDs":["0235733b-99c5-4197-b856-69219c2a3845"]} → normal
+    ✓ {"name":"OrangePro","serviceUUIDs":["0235733B-99C5-4197-B856-69219C2A3845","FE59"]} → normal
+  recovery (待恢复)
+    ✓ {"name":"OrangeProDfu"} → recovery
+    ✓ {"name":null,"localName":"OrangeProDfu"} → recovery
+    ✓ {"name":"OrangeProDfu","serviceUUIDs":["FE59"]} → recovery
+    ✓ {"serviceUUIDs":["FE59"]} → recovery (1 ms)
+    ✓ {"serviceUUIDs":["fe59"]} → recovery
+    ✓ {"serviceUUIDs":["0000fe59-0000-1000-8000-00805f9b34fb"]} → recovery
+    ✓ {"name":"OLDfu3A7","serviceUUIDs":[]} → recovery
+    ✓ {"localName":"OLDfuX","serviceUUIDs":["0000FE59-0000-1000-8000-00805F9B34FB"]} → recovery
+  ignore everything else
+    ✓ {"name":"OrangePro","serviceUUIDs":[]} → ignore
+    ✓ {"name":"OrangePro"} → ignore
+    ✓ {"name":"Heart Rate","serviceUUIDs":["180D"]} → ignore
+    ✓ {"name":null,"serviceUUIDs":null} → ignore
+    ✓ {"serviceUUIDs":["FE59","180D"]} → ignore
+    ✓ {"name":"OrangeProDfuX"} → ignore
+    ✓ alt-name prefix is only honoured when configured
+  normalizeUuid
+    ✓ fe59 → 0000FE59-0000-1000-8000-00805F9B34FB (1 ms)
+    ✓ FE59 → 0000FE59-0000-1000-8000-00805F9B34FB
+    ✓ 0000fe59 → 0000FE59-0000-1000-8000-00805F9B34FB
+    ✓ 0235733b-99c5-4197-b856-69219c2a3845 → 0235733B-99C5-4197-B856-69219C2A3845
+  round 1: mergeAdvertisement (name is in the scan response, app_ble.c srdata)
+    ✓ keeps the earlier non-empty name when a later packet has none, updates rssi
+    ✓ adds a name that only arrives in a later scan response
+    ✓ unions service UUIDs from advertisement and scan response (1 ms)
+    ✓ first packet (no previous record)
+
+PASS src/core/__tests__/dfuErrors.test.ts
+  §2.3 bootloader rejection — clear Chinese reason, no auto retry
+    ✓ ios code 26 → bootloader_rejected (undefined) (2 ms)
+    ✓ ios code 27 → bootloader_rejected (undefined)
+    ✓ ios code 32 → bootloader_rejected (undefined)
+    ✓ ios code 16 → bootloader_rejected (undefined)
+    ✓ ios code 28 → bootloader_rejected (undefined) (1 ms)
+    ✓ ios code 30 → bootloader_rejected (undefined)
+    ✓ android code 1030 → bootloader_rejected (3)
+    ✓ android code 1031 → bootloader_rejected (3)
+    ✓ android code 1036 → bootloader_rejected (3)
+    ✓ android code 1034 → bootloader_rejected (3)
+    ✓ ios other remote secure error 15 → bootloader_rejected
+    ✓ ios other remote secure error 17 → bootloader_rejected (1 ms)
+    ✓ ios other remote secure error 24 → bootloader_rejected
+    ✓ android other remote secure error 517 → bootloader_rejected
+    ✓ android other remote secure error 519 → bootloader_rejected
+  §2.1 failure before entering bootloader — old FW intact, retry OK
+    ✓ ios code 202 before enablingDfuMode → before_bootloader
+    ✓ ios code 201 before enablingDfuMode → before_bootloader
+    ✓ ios code 301 before enablingDfuMode → before_bootloader
+    ✓ android code 4096 before enablingDfuMode → before_bootloader
+    ✓ android code 133 before enablingDfuMode → before_bootloader (1 ms)
+    ✓ ios buttonless remote error 97 → before_bootloader even after enablingDfuMode
+    ✓ ios buttonless remote error 96 → before_bootloader even after enablingDfuMode
+    ✓ ios buttonless remote error 92 → before_bootloader even after enablingDfuMode
+    ✓ android buttonless remote error 2050 → before_bootloader even after enablingDfuMode
+    ✓ android buttonless remote error 2052 → before_bootloader even after enablingDfuMode
+    ✓ bluetooth turned off before the jump → before_bootloader with Bluetooth hint
+  §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert
+    ✓ ios code 202 during upload → transfer_interrupted
+    ✓ ios code 308 during upload → transfer_interrupted
+    ✓ ios code 309 during upload → transfer_interrupted
+    ✓ android code 4096 during upload → transfer_interrupted
+    ✓ android code 8 during upload → transfer_interrupted
+    ✓ comm error after enablingDfuMode (jump probably happened) → transfer_interrupted
+    ✓ device was already in bootloader → any comm error is transfer_interrupted
+    ✓ bluetooth turned off mid-transfer → transfer_interrupted
+  package / file errors
+    ✓ ios 102 → package_error, no retry
+    ✓ ios 104 → package_error, no retry
+    ✓ android 4099 → package_error, no retry
+  auto-retry policy (§2.2: at most 3)
+    ✓ iOS: app retries transfer interruptions up to 3 times (1 ms)
+    ✓ Android: the Nordic service already retried 3 times (setNumberOfRetries(3)) → no app-level retry
+    ✓ never auto-retries rejection, package errors or pre-bootloader failures
+  abort message
+    ✓ abort before the jump → old firmware intact
+    ✓ abort during upload → 待恢复 + 120 s
+  all messages are Chinese
+    ✓ sample
+  round 1
+    ✓ VERIFICATION_FAILED (ios 32 / android 0x040C) is a firmware hash failure, not a signature mismatch
+    ✓ INVALID_OBJECT (ios 15 / android 0x0205) mentions signature: nrf_dfu_validation_signature_check returns INVALID_OBJECT on a bad signature
+    ✓ ios Bluetooth turned off mid-transfer → recovery hint, ask to enable BT, NO auto retry
+    ✓ android Bluetooth turned off mid-transfer → recovery hint, ask to enable BT, NO auto retry
+    ✓ ordinary mid-transfer disconnect on iOS still auto-retries
+
+PASS src/core/__tests__/dfuPackage.test.ts
+  real vectors (expectations from make_dfu_zip.py --verify)
+    ✓ orangePro_dfu_sw3.4_hw1.1.zip passes every check (11 ms)
+    ✓ orangePro_dfu_sw3.3_hw1.1_20211126_2.zip passes every check (3 ms)
+    ✓ orangePro_dfu_sw3.2_hw1.1_20210930.zip passes every check (6 ms)
+    ✓ 3.4 bin sha256 matches hashlib (signed-range-probe.txt) (4 ms)
+    ✓ vendor sw1.0_hw2.6 (other key) is rejected — only the signature fails (3 ms)
+    ✓ tampered bin byte is rejected (HASH_MISMATCH only) (4 ms)
+    ✓ tampered signature byte is rejected (SIGNATURE_INVALID only) (3 ms)
+    ✓ bundled pin: 3.4 zip sha256 equals ACCEPTANCE pin (4 ms)
+    ✓ pin mismatch is rejected even though the package itself is valid (2 ms)
+    ✓ every issue carries a Chinese message (3 ms)
+  hand-built packages per dfu-cc.proto, signed with a test key
+    ✓ positive control: well-formed package passes with the test key (5 ms)
+    ✓ positive control: same package fails under the default xh5102 key (3 ms)
+    ✓ signature computed over the outer Command (not InitCommand) is rejected (3 ms)
+    ✓ wrong hw_version (53) is rejected (2 ms)
+    ✓ missing hw_version is rejected (3 ms)
+    ✓ sd_req without 0xB8 is rejected (3 ms)
+    ✓ missing sd_req is rejected (3 ms)
+    ✓ sd_req list that contains 0xB8 passes (3 ms)
+    ✓ unpacked sd_req encoding containing 0xB8 passes (2 ms)
+    ✓ type=1 (not APPLICATION) is rejected (3 ms)
+    ✓ type=2 (not APPLICATION) is rejected (3 ms)
+    ✓ type=3 (not APPLICATION) is rejected (2 ms)
+    ✓ type=4 (not APPLICATION) is rejected (3 ms)
+    ✓ missing type is rejected (3 ms)
+    ✓ app_size != bin length is rejected (3 ms)
+    ✓ missing app_size is rejected (3 ms)
+    ✓ hash stored big-endian (not reversed) is rejected (2 ms)
+    ✓ hash_type other than SHA256(3) is rejected (3 ms)
+    ✓ op_code other than INIT(1) is rejected (3 ms)
+    ✓ unsigned packet is rejected
+    ✓ ED25519 signature type is rejected (1 ms)
+    ✓ signature that is not 64 bytes is rejected (1 ms)
+    ✓ extra softdevice entry in manifest is rejected (5 ms)
+    ✓ bootloader-only manifest is rejected (1 ms)
+    ✓ missing manifest.json is rejected (1 ms)
+    ✓ invalid manifest JSON is rejected (1 ms)
+    ✓ manifest pointing to a missing bin is rejected (1 ms)
+    ✓ manifest pointing to a missing dat is rejected
+    ✓ garbage init packet is rejected (1 ms)
+    ✓ non-zip input is rejected
+  parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>)
+    ✓ orangePro_dfu_sw3.4_hw1.1.zip
+    ✓ orangePro_dfu_sw3.3_hw1.1_20211126_2.zip
+    ✓ orangePro_dfu_sw3.2_hw1.1_20210930.zip
+    ✓ orangePro_dfu_sw1.0_hw2.6_20210622_test2.zip
+    ✓ x_sw3.10_hw1.1.zip
+    ✓ "firmware.zip" → null (未知版本)
+    ✓ "orangePro_dfu_sw3.4.zip" → null (未知版本)
+    ✓ "sw3.4hw1.1.zip" → null (未知版本) (1 ms)
+    ✓ "sw3_hw1.1.zip" → null (未知版本)
+    ✓ "" → null (未知版本)
+  round 1: zip / init hardening
+    ✓ positive control: raw zip writer produces an accepted package (2 ms)
+    ✓ duplicate entry names (second app.bin tampered) are rejected (1 ms)
+    ✓ duplicate entry names with identical content are still rejected (1 ms)
+    ✓ Packet with both command(1) and signed_command(2) is rejected (1 ms)
+    ✓ non-zero sd_size is rejected (2 ms)
+    ✓ non-zero bl_size is rejected (3 ms)
+
+Test Suites: 8 passed, 8 total
+Tests:       217 passed, 217 total
+Snapshots:   0 total
+Time:        2.624 s, estimated 4 s
+Ran all test suites.
+jest exit code: 0

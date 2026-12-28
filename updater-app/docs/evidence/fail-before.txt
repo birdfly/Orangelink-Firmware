@@ -1,0 +1,1777 @@
+# fail-before: core tests run against STUB implementations (bodies throw 'not implemented')
+# 2026-12-22T10:26:26Z  git HEAD ba86d1b
+FAIL src/core/__tests__/postCheck.test.ts
+  ● §1.7 success only when read-back FW equals package version › pkg 3.4, read 3.4 / HW 1.1 → 升级成功
+
+    not implemented
+
+      24 |
+      25 | export function evaluatePostCheck(_input: PostCheckInput): PostCheckResult {
+    > 26 |   throw new Error('not implemented');
+         |         ^
+      27 | }
+      28 |
+
+      at evaluatePostCheck (src/core/postCheck.ts:26:9)
+      at Object.<anonymous> (src/core/__tests__/postCheck.test.ts:8:32)
+
+  ● §1.7 success only when read-back FW equals package version › pkg 3.4, read 3.3 → not success
+
+    not implemented
+
+      24 |
+      25 | export function evaluatePostCheck(_input: PostCheckInput): PostCheckResult {
+    > 26 |   throw new Error('not implemented');
+         |         ^
+      27 | }
+      28 |
+
+      at evaluatePostCheck (src/core/postCheck.ts:26:9)
+      at Object.<anonymous> (src/core/__tests__/postCheck.test.ts:14:32)
+
+  ● §1.7 success only when read-back FW equals package version › pkg 3.4, read 3.4 but HW 1.0 → not success
+
+    not implemented
+
+      24 |
+      25 | export function evaluatePostCheck(_input: PostCheckInput): PostCheckResult {
+    > 26 |   throw new Error('not implemented');
+         |         ^
+      27 | }
+      28 |
+
+      at evaluatePostCheck (src/core/postCheck.ts:26:9)
+      at Object.<anonymous> (src/core/__tests__/postCheck.test.ts:23:32)
+
+  ● §2.6 read-back failed › pkg {"major": 3, "minor": 4}, no read-back → 传输已完成，未能复核 + 重新复核
+
+    not implemented
+
+      24 |
+      25 | export function evaluatePostCheck(_input: PostCheckInput): PostCheckResult {
+    > 26 |   throw new Error('not implemented');
+         |         ^
+      27 | }
+      28 |
+
+      at evaluatePostCheck (src/core/postCheck.ts:26:9)
+      at src/core/__tests__/postCheck.test.ts:31:32
+
+  ● §2.6 read-back failed › pkg null, no read-back → 传输已完成，未能复核 + 重新复核
+
+    not implemented
+
+      24 |
+      25 | export function evaluatePostCheck(_input: PostCheckInput): PostCheckResult {
+    > 26 |   throw new Error('not implemented');
+         |         ^
+      27 | }
+      28 |
+
+      at evaluatePostCheck (src/core/postCheck.ts:26:9)
+      at src/core/__tests__/postCheck.test.ts:31:32
+
+  ● §1.6 unknown package version › device online with HW 1.1 → passes, shows FW read truthfully, does not claim version match
+
+    not implemented
+
+      24 |
+      25 | export function evaluatePostCheck(_input: PostCheckInput): PostCheckResult {
+    > 26 |   throw new Error('not implemented');
+         |         ^
+      27 | }
+      28 |
+
+      at evaluatePostCheck (src/core/postCheck.ts:26:9)
+      at Object.<anonymous> (src/core/__tests__/postCheck.test.ts:42:32)
+
+  ● §1.6 unknown package version › device online but HW not 1.1 → not passed
+
+    not implemented
+
+      24 |
+      25 | export function evaluatePostCheck(_input: PostCheckInput): PostCheckResult {
+    > 26 |   throw new Error('not implemented');
+         |         ^
+      27 | }
+      28 |
+
+      at evaluatePostCheck (src/core/postCheck.ts:26:9)
+      at Object.<anonymous> (src/core/__tests__/postCheck.test.ts:49:32)
+
+PASS src/core/__tests__/constants.test.ts
+FAIL src/core/__tests__/scanFilter.test.ts
+  ● normal OrangeLink = advertises IPS service, any name › {"name":"OrangePro","serviceUUIDs":["0235733B-99C5-4197-B856-69219C2A3845"]} → normal
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:15:33
+
+  ● normal OrangeLink = advertises IPS service, any name › {"name":"My Pump Link","serviceUUIDs":["0235733b-99c5-4197-b856-69219c2a3845"]} → normal
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:15:33
+
+  ● normal OrangeLink = advertises IPS service, any name › {"name":null,"localName":null,"serviceUUIDs":["0235733b-99c5-4197-b856-69219c2a3845"]} → normal
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:15:33
+
+  ● normal OrangeLink = advertises IPS service, any name › {"name":"OrangePro","serviceUUIDs":["0235733B-99C5-4197-B856-69219C2A3845","FE59"]} → normal
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:15:33
+
+  ● recovery (待恢复) › {"name":"OrangeProDfu"} → recovery
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:30:33
+
+  ● recovery (待恢复) › {"name":null,"localName":"OrangeProDfu"} → recovery
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:30:33
+
+  ● recovery (待恢复) › {"name":"OrangeProDfu","serviceUUIDs":["FE59"]} → recovery
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:30:33
+
+  ● recovery (待恢复) › {"serviceUUIDs":["FE59"]} → recovery
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:30:33
+
+  ● recovery (待恢复) › {"serviceUUIDs":["fe59"]} → recovery
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:30:33
+
+  ● recovery (待恢复) › {"serviceUUIDs":["0000fe59-0000-1000-8000-00805f9b34fb"]} → recovery
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:30:33
+
+  ● recovery (待恢复) › {"name":"OLDfu3A7","serviceUUIDs":[]} → recovery
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:30:33
+
+  ● recovery (待恢复) › {"localName":"OLDfuX","serviceUUIDs":["0000FE59-0000-1000-8000-00805F9B34FB"]} → recovery
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:30:33
+
+  ● ignore everything else › {"name":"OrangePro","serviceUUIDs":[]} → ignore
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:43:33
+
+  ● ignore everything else › {"name":"OrangePro"} → ignore
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:43:33
+
+  ● ignore everything else › {"name":"Heart Rate","serviceUUIDs":["180D"]} → ignore
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:43:33
+
+  ● ignore everything else › {"name":null,"serviceUUIDs":null} → ignore
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:43:33
+
+  ● ignore everything else › {"serviceUUIDs":["FE59","180D"]} → ignore
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:43:33
+
+  ● ignore everything else › {"name":"OrangeProDfuX"} → ignore
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at src/core/__tests__/scanFilter.test.ts:43:33
+
+  ● ignore everything else › alt-name prefix is only honoured when configured
+
+    not implemented
+
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+    > 25 |   throw new Error('not implemented');
+         |         ^
+      26 | }
+      27 |
+
+      at classifyAdvertisement (src/core/scanFilter.ts:25:9)
+      at Object.<anonymous> (src/core/__tests__/scanFilter.test.ts:46:33)
+
+  ● normalizeUuid › fe59 → 0000FE59-0000-1000-8000-00805F9B34FB
+
+    not implemented
+
+      19 | /** Normalize 16/32/128-bit UUID strings to uppercase 128-bit form. */
+      20 | export function normalizeUuid(_uuid: string): string {
+    > 21 |   throw new Error('not implemented');
+         |         ^
+      22 | }
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+
+      at normalizeUuid (src/core/scanFilter.ts:21:9)
+      at src/core/__tests__/scanFilter.test.ts:57:25
+
+  ● normalizeUuid › FE59 → 0000FE59-0000-1000-8000-00805F9B34FB
+
+    not implemented
+
+      19 | /** Normalize 16/32/128-bit UUID strings to uppercase 128-bit form. */
+      20 | export function normalizeUuid(_uuid: string): string {
+    > 21 |   throw new Error('not implemented');
+         |         ^
+      22 | }
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+
+      at normalizeUuid (src/core/scanFilter.ts:21:9)
+      at src/core/__tests__/scanFilter.test.ts:57:25
+
+  ● normalizeUuid › 0000fe59 → 0000FE59-0000-1000-8000-00805F9B34FB
+
+    not implemented
+
+      19 | /** Normalize 16/32/128-bit UUID strings to uppercase 128-bit form. */
+      20 | export function normalizeUuid(_uuid: string): string {
+    > 21 |   throw new Error('not implemented');
+         |         ^
+      22 | }
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+
+      at normalizeUuid (src/core/scanFilter.ts:21:9)
+      at src/core/__tests__/scanFilter.test.ts:57:25
+
+  ● normalizeUuid › 0235733b-99c5-4197-b856-69219c2a3845 → 0235733B-99C5-4197-B856-69219C2A3845
+
+    not implemented
+
+      19 | /** Normalize 16/32/128-bit UUID strings to uppercase 128-bit form. */
+      20 | export function normalizeUuid(_uuid: string): string {
+    > 21 |   throw new Error('not implemented');
+         |         ^
+      22 | }
+      23 |
+      24 | export function classifyAdvertisement(_adv: AdvertisementLike, _opts: ScanFilterOptions = {}): ScanClass {
+
+      at normalizeUuid (src/core/scanFilter.ts:21:9)
+      at src/core/__tests__/scanFilter.test.ts:57:25
+
+FAIL src/core/__tests__/gate.test.ts
+  ● happy path › HW 1.1, FW 3.3, battery 80, verified 3.4, checklist done → allow
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:24:27)
+
+  ● §1.2 HW must be exactly 1.1 › HW 1.0 → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:37:27
+
+  ● §1.2 HW must be exactly 1.1 › HW 1.2 → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:37:27
+
+  ● §1.2 HW must be exactly 1.1 › HW 2.6 → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:37:27
+
+  ● §1.2 HW must be exactly 1.1 › HW 0.0 → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:37:27
+
+  ● §1.5 battery thresholds › 0% → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:46:27
+
+  ● §1.5 battery thresholds › 10% → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:46:27
+
+  ● §1.5 battery thresholds › 19% → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:46:27
+
+  ● §1.5 battery thresholds › 20% → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:46:27
+
+  ● §1.5 battery thresholds › 21% → warn but allowed
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:51:27
+
+  ● §1.5 battery thresholds › 30% → warn but allowed
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:51:27
+
+  ● §1.5 battery thresholds › 40% → warn but allowed
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:51:27
+
+  ● §1.5 battery thresholds › 41% → allow
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:58:24
+
+  ● §1.5 battery thresholds › 100% → allow
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:58:24
+
+  ● §1.5 battery thresholds › unreadable battery → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:61:27)
+
+  ● §1.3 three-item checklist › unchecked rileyLinkDisconnected → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:71:29
+
+  ● §1.3 three-item checklist › unchecked noActiveBolus → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:71:29
+
+  ● §1.3 three-item checklist › unchecked nearbyAndPhoneCharged → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at src/core/__tests__/gate.test.ts:71:29
+
+  ● §1.4 package must be verified › unverified package → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:80:27)
+
+  ● §1.4 package must be verified › no package → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:85:27)
+
+  ● §1.6 version relations › device already 3.4 + package 3.4 → needs second confirmation, says 已是最新
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:93:27)
+
+  ● §1.6 version relations › same version after second confirmation → allowed with warning
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:100:27)
+
+  ● §1.6 version relations › device 3.4 + package 3.3 → 降级 warning
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:107:27)
+
+  ● §1.6 version relations › package hw (from file name) differs from device HW → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:114:27)
+
+  ● §1.6 version relations › unknown package version → allowed with warning
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:119:27)
+
+  ● normal mode without device info › → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:128:27)
+
+  ● recovery-mode device (bootloader) › skips version/battery but allows with verified package
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:137:27)
+
+  ● recovery-mode device (bootloader) › still requires a verified package
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:143:27)
+
+  ● recovery-mode device (bootloader) › still requires the checklist
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:148:27)
+
+  ● recovery-mode device (bootloader) › package for another HW (file name hw 2.6) → block
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:153:27)
+
+  ● combined › reports every blocking reason, all in Chinese
+
+    not implemented
+
+      56 |
+      57 | export function evaluateGate(_input: GateInput): GateResult {
+    > 58 |   throw new Error('not implemented');
+         |         ^
+      59 | }
+      60 |
+
+      at evaluateGate (src/core/gate.ts:58:9)
+      at Object.<anonymous> (src/core/__tests__/gate.test.ts:161:27)
+
+FAIL src/core/__tests__/deviceFrames.test.ts
+  ● version response [0xBB,0x09,0xAA,fwMaj,fwMin,hwMaj,hwMin] › parses 3.4 / 1.1
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:8:28)
+
+  ● version response [0xBB,0x09,0xAA,fwMaj,fwMin,hwMaj,hwMin] › parses 3.2 / 2.6
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:15:28)
+
+  ● version response [0xBB,0x09,0xAA,fwMaj,fwMin,hwMaj,hwMin] › ignores error responses (errCode != 0xAA)
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:22:28)
+
+  ● version response [0xBB,0x09,0xAA,fwMaj,fwMin,hwMaj,hwMin] › ignores other request types
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:26:28)
+
+  ● version response [0xBB,0x09,0xAA,fwMaj,fwMin,hwMaj,hwMin] › ignores truncated / overlong frames
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:29:28)
+
+  ● status push (26 B) [0xDD,0xFE,0xAA,fwMaj,fwMin,hwMaj,hwMin,vH,vL,level,16B motion] › parses fw/hw/voltage/level
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:41:28)
+
+  ● status push (26 B) [0xDD,0xFE,0xAA,fwMaj,fwMin,hwMaj,hwMin,vH,vL,level,16B motion] › rejects wrong length
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:50:28)
+
+  ● status push (26 B) [0xDD,0xFE,0xAA,fwMaj,fwMin,hwMaj,hwMin,vH,vL,level,16B motion] › rejects wrong header
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:56:28)
+
+  ● misc › empty / unrelated frames are ignored
+
+    not implemented
+
+      15 |
+      16 | export function parseDeviceFrame(_bytes: Uint8Array): DeviceFrame | null {
+    > 17 |   throw new Error('not implemented');
+         |         ^
+      18 | }
+      19 |
+
+      at parseDeviceFrame (src/core/deviceFrames.ts:17:9)
+      at Object.<anonymous> (src/core/__tests__/deviceFrames.test.ts:65:28)
+
+FAIL src/core/__tests__/dfuPackage.test.ts
+  ● real vectors (expectations from make_dfu_zip.py --verify) › orangePro_dfu_sw3.4_hw1.1.zip passes every check
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at src/core/__tests__/dfuPackage.test.ts:23:31
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › orangePro_dfu_sw3.3_hw1.1_20211126_2.zip passes every check
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at src/core/__tests__/dfuPackage.test.ts:23:31
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › orangePro_dfu_sw3.2_hw1.1_20210930.zip passes every check
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at src/core/__tests__/dfuPackage.test.ts:23:31
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › 3.4 bin sha256 matches hashlib (signed-range-probe.txt)
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:36:31)
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › vendor sw1.0_hw2.6 (other key) is rejected — only the signature fails
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:43:31)
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › tampered bin byte is rejected (HASH_MISMATCH only)
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:50:31)
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › tampered signature byte is rejected (SIGNATURE_INVALID only)
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:56:31)
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › bundled pin: 3.4 zip sha256 equals ACCEPTANCE pin
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:62:31)
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › pin mismatch is rejected even though the package itself is valid
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:68:31)
+
+  ● real vectors (expectations from make_dfu_zip.py --verify) › every issue carries a Chinese message
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:75:31)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › positive control: well-formed package passes with the test key
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:87:15)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › positive control: same package fails under the default xh5102 key
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:93:34)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › signature computed over the outer Command (not InitCommand) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:97:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › wrong hw_version (53) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:101:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › missing hw_version is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:104:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › sd_req without 0xB8 is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:108:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › missing sd_req is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:111:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › sd_req list that contains 0xB8 passes
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:114:15)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › unpacked sd_req encoding containing 0xB8 passes
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:119:15)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › type=1 (not APPLICATION) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at src/core/__tests__/dfuPackage.test.ts:125:18
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › type=2 (not APPLICATION) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at src/core/__tests__/dfuPackage.test.ts:125:18
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › type=3 (not APPLICATION) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at src/core/__tests__/dfuPackage.test.ts:125:18
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › type=4 (not APPLICATION) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at src/core/__tests__/dfuPackage.test.ts:125:18
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › missing type is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:128:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › app_size != bin length is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:132:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › missing app_size is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:135:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › hash stored big-endian (not reversed) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:140:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › hash_type other than SHA256(3) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:143:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › op_code other than INIT(1) is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:147:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › unsigned packet is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:150:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › ED25519 signature type is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:153:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › signature that is not 64 bytes is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:156:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › extra softdevice entry in manifest is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:167:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › bootloader-only manifest is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:171:15)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › missing manifest.json is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:177:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › invalid manifest JSON is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:180:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › manifest pointing to a missing bin is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:184:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › manifest pointing to a missing dat is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:188:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › garbage init packet is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:192:18)
+
+  ● hand-built packages per dfu-cc.proto, signed with a test key › non-zip input is rejected
+
+    not implemented
+
+      68 |
+      69 | export function verifyDfuPackage(_zip: Uint8Array, _opts: VerifyOptions = {}): PackageReport {
+    > 70 |   throw new Error('not implemented');
+         |         ^
+      71 | }
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+
+      at verifyDfuPackage (src/core/dfuPackage.ts:70:9)
+      at check (src/core/__tests__/dfuPackage.test.ts:84:54)
+      at Object.<anonymous> (src/core/__tests__/dfuPackage.test.ts:195:15)
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › orangePro_dfu_sw3.4_hw1.1.zip
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:209:32
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › orangePro_dfu_sw3.3_hw1.1_20211126_2.zip
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:209:32
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › orangePro_dfu_sw3.2_hw1.1_20210930.zip
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:209:32
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › orangePro_dfu_sw1.0_hw2.6_20210622_test2.zip
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:209:32
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › x_sw3.10_hw1.1.zip
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:209:32
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › "firmware.zip" → null (未知版本)
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:214:34
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › "orangePro_dfu_sw3.4.zip" → null (未知版本)
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:214:34
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › "sw3.4hw1.1.zip" → null (未知版本)
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:214:34
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › "sw3_hw1.1.zip" → null (未知版本)
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:214:34
+
+  ● parseFileNameVersion (ACCEPTANCE §1.6: sw<主>.<次>_hw<主>.<次>) › "" → null (未知版本)
+
+    not implemented
+
+      72 |
+      73 | export function parseFileNameVersion(_fileName: string): FileNameVersion | null {
+    > 74 |   throw new Error('not implemented');
+         |         ^
+      75 | }
+      76 |
+      77 | export function sha256Hex(_data: Uint8Array): string {
+
+      at parseFileNameVersion (src/core/dfuPackage.ts:74:9)
+      at src/core/__tests__/dfuPackage.test.ts:214:34
+
+Test Suites: 5 failed, 1 passed, 6 total
+Tests:       120 failed, 8 passed, 128 total
+Snapshots:   0 total
+Time:        1.821 s
+Ran all test suites.
+jest exit code: 1

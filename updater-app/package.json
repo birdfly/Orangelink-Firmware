@@ -1,0 +1,34 @@
+{
+  "name": "orangelink-updater",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@noble/curves": "^1.9.8",
+    "@noble/hashes": "^1.8.2",
+    "expo": "~58.1.4",
+    "expo-asset": "~58.0.21",
+    "expo-build-properties": "~58.0.12",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.18",
+    "expo-keep-awake": "~58.0.4",
+    "expo-status-bar": "~58.0.6",
+    "fflate": "^0.8.4",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-ble-plx": "^3.5.1"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/react": "~19.3.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "web": "expo start --web"
+  },
+  "private": true
+}

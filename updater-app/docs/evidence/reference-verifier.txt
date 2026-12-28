@@ -1,0 +1,26 @@
+# Reference verifier (ground truth): subg_to_ble/tools/make_dfu_zip.py --pubkey subg_to_ble/project/boot/src/public_key_xh5102.c --verify <zip>
+# generated 2026-12-22T10:22:28Z
+
+== orangePro_dfu_sw1.0_hw2.6_20210622_test2.zip  sha256=15cacd7c706a2ba5fe21ad3a7386daf659f99dd6876baa912f91432239d93c17
+cryptography.exceptions.InvalidSignature
+exit=1
+
+== orangePro_dfu_sw3.2_hw1.1_20210930.zip  sha256=4402d3f6847d947518e4d59e21b4097ef91a2238bab110ce2c506c1f043339d6
+VERIFIED [updater-app/test-vectors/orangePro_dfu_sw3.2_hw1.1_20210930.zip]: fw=255 (0xFF), hw=52, sd_req=0xB8, app_size=32388, sha256=OK, ecdsa_p256=OK
+exit=0
+
+== orangePro_dfu_sw3.3_hw1.1_20211126_2.zip  sha256=9ed15f2bbfb8b6ce123327248ac25340ce0183100a0e83c050d07b88303f3a94
+VERIFIED [updater-app/test-vectors/orangePro_dfu_sw3.3_hw1.1_20211126_2.zip]: fw=255 (0xFF), hw=52, sd_req=0xB8, app_size=32532, sha256=OK, ecdsa_p256=OK
+exit=0
+
+== orangePro_dfu_sw3.4_hw1.1.zip  sha256=25f2449d03c4991e0bc9eabaae18dbdaf6f1b55ee73a0b2a6307cb6488f3239f
+VERIFIED [updater-app/test-vectors/orangePro_dfu_sw3.4_hw1.1.zip]: fw=255 (0xFF), hw=52, sd_req=0xB8, app_size=39696, sha256=OK, ecdsa_p256=OK
+exit=0
+
+== tampered_bin_sw3.4_hw1.1.zip  sha256=63170570a6b6adbf5ca85c7c8332ad4f3c10c608febf94a1773dbb3269fda325
+AssertionError: updater-app/test-vectors/tampered_bin_sw3.4_hw1.1.zip: SHA256 mismatch
+exit=1
+
+== tampered_sig_sw3.4_hw1.1.zip  sha256=d8244e85431d76ab92a3af16038cf54052fb011c0520d9fbde432314fed17701
+cryptography.exceptions.InvalidSignature
+exit=1

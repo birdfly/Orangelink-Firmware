@@ -1,0 +1,21 @@
+# Controlled mutations — each must be caught by the test suite, then restored.
+# 2026-12-22T10:31:01Z
+
+## Mutation 1: disable hw_version check in src/core/dfuPackage.ts
+345:  // MUTATION: hw_version check disabled
+    ✕ wrong hw_version (53) is rejected (5 ms)
+    ✕ missing hw_version is rejected (3 ms)
+Tests:       2 failed, 48 passed, 50 total
+jest exit code: 1
+
+## Mutation 2: battery block boundary '<= 20' -> '< 20' in src/core/gate.ts
+116:  } else if (bat < BATTERY_BLOCK_AT_OR_BELOW) { // MUTATION
+    ✕ 20% → block (1 ms)
+Tests:       1 failed, 30 passed, 31 total
+jest exit code: 1
+
+## Restored — full suite
+Test Suites: 6 passed, 6 total
+Tests:       128 passed, 128 total
+jest exit code: 0
+src/core/bundledFirmware.ts:0 src/core/bytes.ts:0 src/core/constants.ts:0 src/core/deviceFrames.ts:0 src/core/dfuPackage.ts:0 src/core/gate.ts:0 src/core/postCheck.ts:0 src/core/scanFilter.ts:0 src/core/version.ts:0 

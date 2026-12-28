@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["OrangeDfuModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.orangedfu.OrangeDfuModule"]
+  }
+}

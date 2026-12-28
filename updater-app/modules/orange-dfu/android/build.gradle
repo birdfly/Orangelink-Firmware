@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.orangedfu'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.orangedfu"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Nordic's official Android DFU library (2.11.0: newest release whose kotlin-stdlib (2.3.10) is readable by Expo SDK 58's Kotlin 2.2 compiler; 2.12.x needs Kotlin 2.4 metadata).
+  implementation 'no.nordicsemi.android:dfu:2.11.0'
+}

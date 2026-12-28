@@ -1,0 +1,703 @@
+# fail-before (dfuErrors): tests run against STUB src/core/dfuErrors.ts
+# 2026-12-22T10:34:57Z
+FAIL src/core/__tests__/dfuErrors.test.ts
+  §2.3 bootloader rejection — clear Chinese reason, no auto retry
+    ✕ ios code 26 → bootloader_rejected (undefined) (1 ms)
+    ✕ ios code 27 → bootloader_rejected (undefined) (1 ms)
+    ✕ ios code 32 → bootloader_rejected (undefined)
+    ✕ ios code 16 → bootloader_rejected (undefined)
+    ✕ ios code 28 → bootloader_rejected (undefined)
+    ✕ ios code 30 → bootloader_rejected (undefined)
+    ✕ android code 1030 → bootloader_rejected (3)
+    ✕ android code 1031 → bootloader_rejected (3)
+    ✕ android code 1036 → bootloader_rejected (3) (1 ms)
+    ✕ android code 1034 → bootloader_rejected (3)
+    ✕ ios other remote secure error 15 → bootloader_rejected
+    ✕ ios other remote secure error 17 → bootloader_rejected
+    ✕ ios other remote secure error 24 → bootloader_rejected
+    ✕ android other remote secure error 517 → bootloader_rejected
+    ✕ android other remote secure error 519 → bootloader_rejected
+  §2.1 failure before entering bootloader — old FW intact, retry OK
+    ✕ ios code 202 before enablingDfuMode → before_bootloader
+    ✕ ios code 201 before enablingDfuMode → before_bootloader
+    ✕ ios code 301 before enablingDfuMode → before_bootloader
+    ✕ android code 4096 before enablingDfuMode → before_bootloader
+    ✕ android code 133 before enablingDfuMode → before_bootloader
+    ✕ ios buttonless remote error 97 → before_bootloader even after enablingDfuMode
+    ✕ ios buttonless remote error 96 → before_bootloader even after enablingDfuMode
+    ✕ ios buttonless remote error 92 → before_bootloader even after enablingDfuMode
+    ✕ android buttonless remote error 2050 → before_bootloader even after enablingDfuMode
+    ✕ android buttonless remote error 2052 → before_bootloader even after enablingDfuMode
+    ✕ bluetooth turned off before the jump → before_bootloader with Bluetooth hint
+  §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert
+    ✕ ios code 202 during upload → transfer_interrupted
+    ✕ ios code 308 during upload → transfer_interrupted
+    ✕ ios code 309 during upload → transfer_interrupted
+    ✕ android code 4096 during upload → transfer_interrupted
+    ✕ android code 8 during upload → transfer_interrupted
+    ✕ comm error after enablingDfuMode (jump probably happened) → transfer_interrupted
+    ✕ device was already in bootloader → any comm error is transfer_interrupted
+    ✕ bluetooth turned off mid-transfer → transfer_interrupted
+  package / file errors
+    ✕ ios 102 → package_error, no retry
+    ✕ ios 104 → package_error, no retry
+    ✕ android 4099 → package_error, no retry (1 ms)
+  auto-retry policy (§2.2: at most 3)
+    ✕ iOS: app retries transfer interruptions up to 3 times
+    ✕ Android: the Nordic service already retried 3 times (setNumberOfRetries(3)) → no app-level retry
+    ✕ never auto-retries rejection, package errors or pre-bootloader failures
+  abort message
+    ✕ abort before the jump → old firmware intact
+    ✕ abort during upload → 待恢复 + 120 s
+  all messages are Chinese
+    ✕ sample (1 ms)
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios code 26 → bootloader_rejected (undefined)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios code 27 → bootloader_rejected (undefined)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios code 32 → bootloader_rejected (undefined)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios code 16 → bootloader_rejected (undefined)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios code 28 → bootloader_rejected (undefined)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios code 30 → bootloader_rejected (undefined)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › android code 1030 → bootloader_rejected (3)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › android code 1031 → bootloader_rejected (3)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › android code 1036 → bootloader_rejected (3)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › android code 1034 → bootloader_rejected (3)
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:39:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios other remote secure error 15 → bootloader_rejected
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:53:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios other remote secure error 17 → bootloader_rejected
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:53:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › ios other remote secure error 24 → bootloader_rejected
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:53:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › android other remote secure error 517 → bootloader_rejected
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:53:31
+
+  ● §2.3 bootloader rejection — clear Chinese reason, no auto retry › android other remote secure error 519 → bootloader_rejected
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:53:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › ios code 202 before enablingDfuMode → before_bootloader
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:66:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › ios code 201 before enablingDfuMode → before_bootloader
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:66:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › ios code 301 before enablingDfuMode → before_bootloader
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:66:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › android code 4096 before enablingDfuMode → before_bootloader
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:66:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › android code 133 before enablingDfuMode → before_bootloader
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:66:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › ios buttonless remote error 97 → before_bootloader even after enablingDfuMode
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:81:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › ios buttonless remote error 96 → before_bootloader even after enablingDfuMode
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:81:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › ios buttonless remote error 92 → before_bootloader even after enablingDfuMode
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:81:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › android buttonless remote error 2050 → before_bootloader even after enablingDfuMode
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:81:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › android buttonless remote error 2052 → before_bootloader even after enablingDfuMode
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:81:31
+
+  ● §2.1 failure before entering bootloader — old FW intact, retry OK › bluetooth turned off before the jump → before_bootloader with Bluetooth hint
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:87:31)
+
+  ● §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert › ios code 202 during upload → transfer_interrupted
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:104:31
+
+  ● §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert › ios code 308 during upload → transfer_interrupted
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:104:31
+
+  ● §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert › ios code 309 during upload → transfer_interrupted
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:104:31
+
+  ● §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert › android code 4096 during upload → transfer_interrupted
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:104:31
+
+  ● §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert › android code 8 during upload → transfer_interrupted
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:104:31
+
+  ● §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert › comm error after enablingDfuMode (jump probably happened) → transfer_interrupted
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:113:31)
+
+  ● §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert › device was already in bootloader → any comm error is transfer_interrupted
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:118:31)
+
+  ● §2.2 transfer interruption — device in 待恢复 state, rescan; 120 s auto-revert › bluetooth turned off mid-transfer → transfer_interrupted
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:123:31)
+
+  ● package / file errors › ios 102 → package_error, no retry
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:134:31
+
+  ● package / file errors › ios 104 → package_error, no retry
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:134:31
+
+  ● package / file errors › android 4099 → package_error, no retry
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at src/core/__tests__/dfuErrors.test.ts:134:31
+
+  ● auto-retry policy (§2.2: at most 3) › iOS: app retries transfer interruptions up to 3 times
+
+    not implemented
+
+      54 |   _attemptsSoFar: number,
+      55 | ): boolean {
+    > 56 |   throw new Error('not implemented');
+         |         ^
+      57 | }
+      58 |
+      59 | export function abortMessage(_ctx: DfuContext): string {
+
+      at shouldAutoRetry (src/core/dfuErrors.ts:56:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:142:27)
+
+  ● auto-retry policy (§2.2: at most 3) › Android: the Nordic service already retried 3 times (setNumberOfRetries(3)) → no app-level retry
+
+    not implemented
+
+      54 |   _attemptsSoFar: number,
+      55 | ): boolean {
+    > 56 |   throw new Error('not implemented');
+         |         ^
+      57 | }
+      58 |
+      59 | export function abortMessage(_ctx: DfuContext): string {
+
+      at shouldAutoRetry (src/core/dfuErrors.ts:56:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:147:27)
+
+  ● auto-retry policy (§2.2: at most 3) › never auto-retries rejection, package errors or pre-bootloader failures
+
+    not implemented
+
+      54 |   _attemptsSoFar: number,
+      55 | ): boolean {
+    > 56 |   throw new Error('not implemented');
+         |         ^
+      57 | }
+      58 |
+      59 | export function abortMessage(_ctx: DfuContext): string {
+
+      at shouldAutoRetry (src/core/dfuErrors.ts:56:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:151:29)
+
+  ● abort message › abort before the jump → old firmware intact
+
+    not implemented
+
+      58 |
+      59 | export function abortMessage(_ctx: DfuContext): string {
+    > 60 |   throw new Error('not implemented');
+         |         ^
+      61 | }
+      62 |
+
+      at abortMessage (src/core/dfuErrors.ts:60:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:160:24)
+
+  ● abort message › abort during upload → 待恢复 + 120 s
+
+    not implemented
+
+      58 |
+      59 | export function abortMessage(_ctx: DfuContext): string {
+    > 60 |   throw new Error('not implemented');
+         |         ^
+      61 | }
+      62 |
+
+      at abortMessage (src/core/dfuErrors.ts:60:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:163:27)
+
+  ● all messages are Chinese › sample
+
+    not implemented
+
+      43 |
+      44 | export function classifyDfuError(_err: NativeDfuError, _ctx: DfuContext): DfuFailure {
+    > 45 |   throw new Error('not implemented');
+         |         ^
+      46 | }
+      47 |
+      48 | export const MAX_APP_LEVEL_RETRIES = 3;
+
+      at classifyDfuError (src/core/dfuErrors.ts:45:9)
+      at Object.<anonymous> (src/core/__tests__/dfuErrors.test.ts:171:31)
+
+Test Suites: 1 failed, 1 total
+Tests:       43 failed, 43 total
+Snapshots:   0 total
+Time:        0.914 s
+Ran all test suites matching src/core/__tests__/dfuErrors.test.ts.
+jest exit code: 1

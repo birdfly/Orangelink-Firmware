@@ -1,0 +1,48 @@
+== updater-app/test-vectors/orangePro_dfu_sw1.0_hw2.6_20210622_test2.zip ['app.bin', 'app.dat', 'manifest.json']
+manifest {"manifest": {"application": {"bin_file": "app.bin", "dat_file": "app.dat"}}}
+dat len 142 128b010a450801124108ff0110341a02b80120002800300038acfb01422408031220987ca585e9e5650561494e26f82c851062cc81a43bc615f855d562288bb58f79480052040801120010001a40b6d6d65c72e0603502a2898716866cc646e903ded9a9da0d24bfc22bf9dba40653997211b3e402ea2f706ddf0d6ee7e8cfee31abe71def8f276a046bf7323320
+pkt fields [(2, 2)]
+sc fields [(1, 2, 69), (2, 0, 0), (3, 2, 64)]
+cmd fields [(1, 0, 1), (2, 2, 65)]
+init fields [(1, 0, 255), (2, 0, 52), (3, 2, 'b801'), (4, 0, 0), (5, 0, 0), (6, 0, 0), (7, 0, 32172), (8, 2, '08031220987ca585e9e5650561494e26f82c851062cc81a43bc615f855d562288bb58f79'), (9, 0, 0), (10, 2, '08011200')]
+  sig over InitCommand FAIL
+  sig over Command FAIL
+  BE sig over InitCommand FAIL
+  BE sig over Command FAIL
+bin len 32172 sha256 798fb58b2862d555f815c63ba481cc6210852cf8264e49610565e5e985a57c98 cmd hex 0801124108ff0110341a02b80120002800300038acfb01422408031220987ca585e9e5650561494e26f82c851062cc81a43bc615f855d562288bb58f794800520408011200
+== updater-app/test-vectors/orangePro_dfu_sw3.2_hw1.1_20210930.zip ['app.bin', 'app.dat', 'manifest.json']
+manifest {"manifest": {"application": {"bin_file": "app.bin", "dat_file": "app.dat"}}}
+dat len 142 128b010a450801124108ff0110341a02b8012000280030003884fd01422408031220b05e962f827dccf84e1be0ce602cec24d1d7ad11dcfa1ab22e6625defda43bda480052040801120010001a403c533f3c05b1aaabae4bee8bed79c405caf4d92f873da9c46d28d37220448484166cfc02500d8a8a19f15366bb6bf383a207518046af012cb2d59556fbd82299
+pkt fields [(2, 2)]
+sc fields [(1, 2, 69), (2, 0, 0), (3, 2, 64)]
+cmd fields [(1, 0, 1), (2, 2, 65)]
+init fields [(1, 0, 255), (2, 0, 52), (3, 2, 'b801'), (4, 0, 0), (5, 0, 0), (6, 0, 0), (7, 0, 32388), (8, 2, '08031220b05e962f827dccf84e1be0ce602cec24d1d7ad11dcfa1ab22e6625defda43bda'), (9, 0, 0), (10, 2, '08011200')]
+  sig over InitCommand OK
+  sig over Command FAIL
+  BE sig over InitCommand FAIL
+  BE sig over Command FAIL
+bin len 32388 sha256 da3ba4fdde25662eb21afadc11add7d124ec2c60cee01b4ef8cc7d822f965eb0 cmd hex 0801124108ff0110341a02b8012000280030003884fd01422408031220b05e962f827dccf84e1be0ce602cec24d1d7ad11dcfa1ab22e6625defda43bda4800520408011200
+== updater-app/test-vectors/orangePro_dfu_sw3.3_hw1.1_20211126_2.zip ['app.bin', 'app.dat', 'manifest.json']
+manifest {"manifest": {"application": {"bin_file": "app.bin", "dat_file": "app.dat"}}}
+dat len 142 128b010a450801124108ff0110341a02b8012000280030003894fe01422408031220b65ee020c5a4b228bac6c1a42f8581513e440afddfbf18e3e20e79b5b2666031480052040801120010001a40d065d055940cd8f6035c9dc830d2747cebc210c766c48e3b1f4fbbc3c2808ab7c2c2f14ece19b4bae0e3a8cee43da9e7c86776e53fdd6b17abe483020e526001
+pkt fields [(2, 2)]
+sc fields [(1, 2, 69), (2, 0, 0), (3, 2, 64)]
+cmd fields [(1, 0, 1), (2, 2, 65)]
+init fields [(1, 0, 255), (2, 0, 52), (3, 2, 'b801'), (4, 0, 0), (5, 0, 0), (6, 0, 0), (7, 0, 32532), (8, 2, '08031220b65ee020c5a4b228bac6c1a42f8581513e440afddfbf18e3e20e79b5b2666031'), (9, 0, 0), (10, 2, '08011200')]
+  sig over InitCommand OK
+  sig over Command FAIL
+  BE sig over InitCommand FAIL
+  BE sig over Command FAIL
+bin len 32532 sha256 316066b2b5790ee2e318bfdffd0a443e5181852fa4c1c6ba28b2a4c520e05eb6 cmd hex 0801124108ff0110341a02b8012000280030003894fe01422408031220b65ee020c5a4b228bac6c1a42f8581513e440afddfbf18e3e20e79b5b26660314800520408011200
+== updater-app/test-vectors/orangePro_dfu_sw3.4_hw1.1.zip ['manifest.json', 'app.bin', 'app.dat']
+manifest {"manifest": {"application": {"bin_file": "app.bin", "dat_file": "app.dat"}}}
+dat len 142 128b010a450801124108ff0110341a02b8012000280030003890b602422408031220455c30da6ff722443273a0b8bfbd166e8535c96a8028a5bbcdd356b96cb8c033480052040801120010001a40bcf00066e39f7d428284eab8346b90c2c75db46ed1e4e510343ec845b2fce4486a593d31232f4be7e618ffad3fbb539682c0c3cdb3ab2fae2c88d6eb0d228963
+pkt fields [(2, 2)]
+sc fields [(1, 2, 69), (2, 0, 0), (3, 2, 64)]
+cmd fields [(1, 0, 1), (2, 2, 65)]
+init fields [(1, 0, 255), (2, 0, 52), (3, 2, 'b801'), (4, 0, 0), (5, 0, 0), (6, 0, 0), (7, 0, 39696), (8, 2, '08031220455c30da6ff722443273a0b8bfbd166e8535c96a8028a5bbcdd356b96cb8c033'), (9, 0, 0), (10, 2, '08011200')]
+  sig over InitCommand OK
+  sig over Command FAIL
+  BE sig over InitCommand FAIL
+  BE sig over Command FAIL
+bin len 39696 sha256 33c0b86cb956d3cdbba528806ac935856e16bdbfb8a073324422f76fda305c45 cmd hex 0801124108ff0110341a02b8012000280030003890b602422408031220455c30da6ff722443273a0b8bfbd166e8535c96a8028a5bbcdd356b96cb8c0334800520408011200
