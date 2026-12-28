@@ -15,7 +15,7 @@
       "supportsTablet": false,
       "appleTeamId": "3UGG92M6XP",
       "bundleIdentifier": "com.birdfly.orangelinkupdater",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleAllowMixedLocalizations": true,
@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.birdfly.orangelinkupdater",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
