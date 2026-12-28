@@ -45,11 +45,17 @@ typedef enum
 	RF69_FREQ_916
 }eRf69Freq_t;
 
+void Rf69_Init(void);
+void Rf69_SpiWake(void);
+void Rf69_SpiSleep(void);
+bool Rf69_IsRecoveryNeeded(eRf69Dev_t dev);
+bool Rf69_ConsumeRecoveryNeeded(eRf69Dev_t dev);
 void Rf69_SetMode(eRf69Dev_t dev, eRf69Mode_t newMode);
 uint32_t Rf69_GetFreq(eRf69Dev_t dev);
 void Rf69_SetFreq(eRf69Dev_t dev, uint32_t freqHz);
 void Rf69_SetPowerLevel(eRf69Dev_t dev, uint8_t powerLevel);
 int16_t Rf69_ReadRssi(eRf69Dev_t dev, bool forceTrigger);
+uint8_t Rf69_ReadIrqFlags2(eRf69Dev_t dev);
 bool Rf69_IsFifoEmpty(eRf69Dev_t dev);
 bool Rf69_IsFifoFull(eRf69Dev_t dev);
 bool Rf69_IsFifoOverThreshold(eRf69Dev_t dev);
@@ -67,6 +73,7 @@ void Rf69_SetOokBw250khz(eRf69Dev_t dev);
 void Rf69_SetOokBw200khz(eRf69Dev_t dev);
 void Rf69_SetDioMapping(eRf69Dev_t dev);
 void Rf69_DevParaCfg(eRf69Dev_t dev, eRf69Freq_t freq);
+bool Rf69_WaitPacketSent(eRf69Dev_t dev, uint32_t timeoutMs);
 
 #ifdef __cplusplus
 }

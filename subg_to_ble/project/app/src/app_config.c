@@ -20,8 +20,7 @@
 #define CFG_MOTION_DATA_SIZE	16 
 
 #define CFG_REQ_PARA_MAX_LEN	2
-#define CFG_REQ_QUEUE_SIZE		2// 2 = actually only one
-#define CFG_REQ_LOOP_TIME_MS   	100
+#define CFG_REQ_QUEUE_SIZE		5// 5 = 4 usable
 
 #define CFG_RESP_SUCCESS 		0xaa
 #define CFG_RESP_SENSOR_FAIL 	0xbb
@@ -31,9 +30,12 @@
 #define CFG_RESP_HEADER_TYPE_ERR_LEN   	3
 
 #define CFG_UPDATE_TIMEOUT     	20
+#define CFG_STATUS_INIT_DELAY_MS 1000
+#define CFG_STATUS_INTERVAL_MS   60000
+#define CFG_MAX_ADV_NAME_LEN     29U /* 2B AD header + 29B name = 31B Scan Response max */
 
 APP_TIMER_DEF(m_cfg_update_timer_id);
-APP_TIMER_DEF(cfgReqLoopTimer);
+APP_TIMER_DEF(m_cfg_status_timer_id);
 
 typedef enum
 {
@@ -104,12 +106,56 @@ static stCfgRespPkt_t cfgRespPkt =
 };
 
 static stCfgStorage_t config;
-static bool cfgLoopStart = false;
+/* Toggled from SoftDevice event context (connect/disconnect), read by thread-mode Cfg_Process. */
+static volatile bool cfgLoopStart = false;
+static volatile bool cfgStatusPushPending = false;
+static volatile bool cfgFlashWritePending = false;
+
+static void cfg_send_status_pkt(void)
+{
+	uint8_t pkt[26];
+	uint16_t volt = Batt_GetVoltage();
+
+	if(Ble_GetState() != BLE_STATE_CONNECTED)
+	{
+		return;
+	}
+
+	pkt[0] = 0xDD;
+	pkt[1] = 0xFE;
+	pkt[2] = 0xAA;
+	pkt[3] = FW_VERSION_MAJOR;
+	pkt[4] = FW_VERSION_MINOR;
+	pkt[5] = HW_VERSION_MAJOR;
+	pkt[6] = HW_VERSION_MINOR;
+	pkt[7] = (uint8_t)(volt >> 8);
+	pkt[8] = (uint8_t)(volt & 0xFF);
+	pkt[9] = Batt_GetLevel();
+	memcpy(&pkt[10], config.motion.data, CFG_MOTION_DATA_SIZE);
+
+	Ble_NusSendData(pkt, sizeof(pkt));
+}
+
+static void cfg_status_timer_handle(void * p_context)
+{
+	(void)p_context;
+	cfgStatusPushPending = true;
+}
+
+void Cfg_TriggerStatusPush(void)
+{
+	cfgStatusPushPending = true;
+	if(cfgLoopStart)
+	{
+		app_timer_stop(m_cfg_status_timer_id);
+		app_timer_start(m_cfg_status_timer_id, APP_TIMER_TICKS(CFG_STATUS_INTERVAL_MS), NULL);
+	}
+}
 
 static void cfg_update_handle(void * p_context)
 {
-	Flash_Write((uint32_t)CFG_STORE_ADDR, (void const *)(&config), sizeof(stCfgStorage_t));
-	KIT_LOG(TAG, "Update success!");
+	(void)p_context;
+	cfgFlashWritePending = true;
 }
 
 static void motion_data_get(void) 
@@ -193,13 +239,44 @@ static void req_type_err(uint8_t type)
 	Ble_NusSendData((uint8_t *)&cfgRespPkt, CFG_RESP_HEADER_TYPE_ERR_LEN);
 }
 
-static void cfg_req_loop(void *pContext) 
+bool Cfg_Process(void)
 {
 	stCfgReqPkt_t req;
+	bool didWork = false;
+
+	if(cfgFlashWritePending)
+	{
+		cfgFlashWritePending = false;
+		if (Flash_Write((uint32_t)CFG_STORE_ADDR, (void const *)(&config), sizeof(stCfgStorage_t)))
+		{
+			KIT_LOG(TAG, "Update success!");
+		}
+		else
+		{
+			KIT_LOG(TAG, "Update failed!");
+		}
+		didWork = true;
+	}
+
+	if(cfgStatusPushPending)
+	{
+		cfgStatusPushPending = false;
+		cfg_send_status_pkt();
+		if(cfgLoopStart)
+		{
+			app_timer_start(m_cfg_status_timer_id, APP_TIMER_TICKS(CFG_STATUS_INTERVAL_MS), NULL);
+		}
+		didWork = true;
+	}
+
+	if(!cfgLoopStart)
+	{
+		return didWork;
+	}
 	
 	if(!Kit_FifoStructOut(&cfgReqQueue, (void *)&req, 1)) 
 	{
-		return;
+		return didWork;
 	}
 		
 	switch(req.type) 
@@ -231,14 +308,25 @@ static void cfg_req_loop(void *pContext)
 			KIT_LOG(TAG, "Unkown cmd 0x%02x.", req.type);
 			break;
 	}
+	return true;
+}
+
+void Cfg_ClearQueue(void)
+{
+	Kit_FifoStructClear(&cfgReqQueue);
 }
 
 
 void Cfg_PutReq(const uint8_t *pBuf, uint16_t len) 
 {
-	if (len == 0 || !cfgLoopStart) 
+	if (pBuf == NULL || len == 0 || !cfgLoopStart) 
 	{
 		KIT_LOG(TAG, "Put cmd: len = 0 or loop not start, return!");
+		return;
+	}
+	if ((len - 1) > CFG_REQ_PARA_MAX_LEN)
+	{
+		KIT_LOG(TAG, "Put cmd: len = %d too long, return!", len);
 		return;
 	}
 	
@@ -264,17 +352,20 @@ void Cfg_StartLoop(void)
 	if(!cfgLoopStart)
 	{
 		cfgLoopStart = true;
-		app_timer_start(cfgReqLoopTimer, APP_TIMER_TICKS(CFG_REQ_LOOP_TIME_MS), NULL);
+		cfgStatusPushPending = false;
+		app_timer_start(m_cfg_status_timer_id, APP_TIMER_TICKS(CFG_STATUS_INIT_DELAY_MS), NULL);
 		KIT_LOG(TAG, "Loop start!");
 	}
 }
 
 void Cfg_StopLoop(void)
 {
+	Cfg_ClearQueue();
 	if(cfgLoopStart)
 	{
 		cfgLoopStart = false;
-		app_timer_stop(cfgReqLoopTimer);
+		cfgStatusPushPending = false;
+		app_timer_stop(m_cfg_status_timer_id);
 		KIT_LOG(TAG, "Loop stop!");
 	}
 }
@@ -285,11 +376,18 @@ void Cfg_StorageLoad(void)
 	
 	//fstorage calling must after stack init.
 	Flash_Read(&config, CFG_STORE_ADDR, sizeof(config));
-	if(config.ble.advNameInitFlg != CFG_INIT_FLG)
+	if(config.ble.advNameInitFlg != CFG_INIT_FLG ||
+	   config.ble.advNameLen == 0 ||
+	   config.ble.advNameLen > BLE_IPS_MAX_CUS_NAME_CHAR_LEN)
 	{
 		config.ble.advNameLen = strlen(BLE_DEFAULT_NAME);
 		memcpy(config.ble.advName, BLE_DEFAULT_NAME, config.ble.advNameLen);
 		config.ble.advNameInitFlg = CFG_INIT_FLG;
+		flag = true;
+	}
+	else if (config.ble.advNameLen > CFG_MAX_ADV_NAME_LEN)
+	{
+		config.ble.advNameLen = (uint8_t)CFG_MAX_ADV_NAME_LEN;
 		flag = true;
 	}
 	
@@ -303,16 +401,25 @@ void Cfg_StorageLoad(void)
 
 	if(flag)
 	{
-		Flash_Write((uint32_t)CFG_STORE_ADDR, (void const *)(&config), sizeof(stCfgStorage_t));
+		/* On failure the defaults stay in RAM and are written again on the next change. */
+		(void)Flash_Write((uint32_t)CFG_STORE_ADDR, (void const *)(&config), sizeof(stCfgStorage_t));
 	}
 }
 
 void Cfg_SetAdvName(const uint8_t *data, uint16_t len)
 {
+	if (data == NULL || len == 0)
+	{
+		return;
+	}
+	if (len > CFG_MAX_ADV_NAME_LEN)
+	{
+		len = CFG_MAX_ADV_NAME_LEN;
+	}
 	memcpy(config.ble.advName, data, len);
 	//config.ble.advNameInitFlg = CFG_INIT_FLG;
-	config.ble.advNameLen = len;
-	app_timer_start(m_cfg_update_timer_id, CFG_UPDATE_TIMEOUT, NULL);
+	config.ble.advNameLen = (uint8_t)len;
+	app_timer_start(m_cfg_update_timer_id, APP_TIMER_TICKS(CFG_UPDATE_TIMEOUT), NULL);
 }
 
 uint8_t* Cfg_GetAdvName(void)
@@ -340,9 +447,9 @@ void Cfg_Init(void)
     ret_code_t err_code;
 	
 	Kit_FifoStructCreate(&cfgReqQueue, (void*)cfgReqBuf, sizeof(cfgReqBuf), sizeof(stCfgReqPkt_t));
-	err_code = app_timer_create(&cfgReqLoopTimer, APP_TIMER_MODE_REPEATED, cfg_req_loop);
-    APP_ERROR_CHECK(err_code);
     err_code = app_timer_create(&m_cfg_update_timer_id, APP_TIMER_MODE_SINGLE_SHOT, cfg_update_handle);
+    APP_ERROR_CHECK(err_code);
+    err_code = app_timer_create(&m_cfg_status_timer_id, APP_TIMER_MODE_SINGLE_SHOT, cfg_status_timer_handle);
     APP_ERROR_CHECK(err_code);
 	KIT_LOG(TAG, "Init OK!");
 }

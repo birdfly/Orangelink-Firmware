@@ -31,8 +31,18 @@ typedef enum
 	MTR_ACT_SERIAL_VIBRATE3
 }eMtrAction_t;
 
+typedef enum
+{
+    PWM_OWNER_NONE = 0,
+    PWM_OWNER_MOTOR,
+    PWM_OWNER_BUZZER
+} ePwmOwner_t;
+
+extern volatile ePwmOwner_t pwmOwner;
+
 void Motor_Init(void);
 void Motor_Ctrl(eMtrAction_t action, uint16_t actionTimes);
+void Motor_StopImmediate(void);
 
 #ifdef __cplusplus
 }

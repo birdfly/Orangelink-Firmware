@@ -67,7 +67,7 @@ uint16_t decode_manchester(const uint8_t *src, uint8_t *dst, uint16_t len)
 				}
 				else
 				{
-					return i;
+					return 0;
 				}
 			}
 			else
@@ -82,7 +82,7 @@ uint16_t decode_manchester(const uint8_t *src, uint8_t *dst, uint16_t len)
 				}
 				else
 				{
-					return i;
+					return 0;
 				}
 			}
 		}

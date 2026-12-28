@@ -16,8 +16,10 @@
 #if defined(BOARD_XH_5102)	
 #include "boards.h"
 #include "buzzer.h"
+#include "motor.h"
 #include "nrfx_pwm.h"
 #include "app_timer.h"
+#include "app_util_platform.h"
 #include "nrf_gpio.h"
 
 #define BUZ_TIME1    	(200)
@@ -47,7 +49,6 @@ static nrf_pwm_sequence_t const pwmSeq0 =
 static eBuzAction_t curBuzzerAction = BUZ_ACT_NONE;
 static uint32_t buzzerLoopTimes  = 0;
 static uint32_t curBuzzerLoopCnt = 0;
-extern bool pwmState;
 
 /***************************************************************
 * motion control period
@@ -65,34 +66,54 @@ static void buzzer_on(void)
 {
     uint32_t err = NRF_SUCCESS;
 	nrfx_pwm_config_t pwmInstanceCfg = NRFX_PWM_DEFAULT_CONFIG;
+
+	Motor_StopImmediate();
+	nrf_gpio_pin_clear(PWM_MOTOR_PIN);
+	nrf_gpio_cfg_output(PWM_MOTOR_PIN);
+	nrf_gpio_pin_clear(PWM_BUZZER_PIN);
+	nrf_gpio_cfg_output(PWM_BUZZER_PIN);
 	
 	pwmInstanceCfg.output_pins[0] = PWM_BUZZER_PIN;
 	pwmInstanceCfg.output_pins[1] = NRFX_PWM_PIN_NOT_USED;
 	pwmInstanceCfg.output_pins[2] = NRFX_PWM_PIN_NOT_USED;
 	pwmInstanceCfg.output_pins[3] = NRFX_PWM_PIN_NOT_USED;
 	pwmInstanceCfg.top_value = BUZ_PWM_TOP_VALUE;
-	if(!pwmState)
+	CRITICAL_REGION_ENTER();
+	if(pwmOwner == PWM_OWNER_NONE)
 	{
 		err = nrfx_pwm_init(&pwmInstance, &pwmInstanceCfg, NULL);
-	    APP_ERROR_CHECK(err);
+		APP_ERROR_CHECK(err);
 
 		// This array cannot be allocated on stack (hence "static") and it must
 		// be in RAM.
 		pwmValues = pwmInstanceCfg.top_value / 100 * PWM_BUZZER_DUTY_PCT;
 		nrfx_pwm_simple_playback(&pwmInstance, &pwmSeq0, 1, NRFX_PWM_FLAG_LOOP);
-		pwmState = true;
+		pwmOwner = PWM_OWNER_BUZZER;
 	}
+	CRITICAL_REGION_EXIT();
 }
 
 static void buzzer_off(void)
 {
-	if(pwmState)
+	CRITICAL_REGION_ENTER();
+	if(pwmOwner == PWM_OWNER_BUZZER)
 	{
-	    nrfx_pwm_stop(&pwmInstance, true);
+		nrfx_pwm_stop(&pwmInstance, true);
 		nrfx_pwm_uninit(&pwmInstance);
-		pwmState = false;
+		pwmOwner = PWM_OWNER_NONE;
 	}
-	nrf_gpio_cfg_default(PWM_BUZZER_PIN);
+	CRITICAL_REGION_EXIT();
+	nrf_gpio_pin_clear(PWM_BUZZER_PIN);
+	nrf_gpio_cfg_output(PWM_BUZZER_PIN);
+}
+
+void Buzzer_StopImmediate(void)
+{
+	app_timer_stop(buzzerTimer);
+	curBuzzerAction = BUZ_ACT_NONE;
+	buzzerLoopTimes = 0;
+	curBuzzerLoopCnt = 0;
+	buzzer_off();
 }
 
 static void buzzer_timer_handle(void * context)
@@ -154,7 +175,11 @@ void Buzzer_Init(void)
 
 void Buzzer_Ctrl(eBuzAction_t action, uint16_t actionTimes)
 {
-    //stop the timer already running
+    //stop the timer already running and preempt motor on shared PWM0
+    if (action != BUZ_ACT_NONE)
+    {
+        Motor_StopImmediate();
+    }
     app_timer_stop(buzzerTimer);
     buzzer_off();
 

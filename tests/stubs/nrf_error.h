@@ -1,0 +1,7 @@
+#ifndef NRF_ERROR_H
+#define NRF_ERROR_H
+#define NRF_SUCCESS 0
+#define NRF_ERROR_INVALID_STATE 8
+#define NRF_ERROR_BUSY 17
+#define NRF_ERROR_TIMEOUT 13
+#endif

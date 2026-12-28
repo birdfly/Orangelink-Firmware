@@ -17,6 +17,11 @@ uint16_t encode_4b6b(const uint8_t *src, uint8_t *dst, uint16_t len)
 {
 	uint16_t i, n;
 
+	if (len == 0)
+	{
+		return 0;
+	}
+
 	// 2 input bytes produce 3 output bytes.
 	for (i = 0, n = 0; i < len - 1; i += 2, n += 3) 
 	{
@@ -37,7 +42,7 @@ uint16_t encode_4b6b(const uint8_t *src, uint8_t *dst, uint16_t len)
 		uint8_t a = encode_4b[HI(4, x)], b = encode_4b[LO(4, x)];
 
 		dst[n++] = (a << 2) | HI(4, b);
-		dst[n++] = (LO(4, b) << 4) | 0x00;//0x05	// pad
+		dst[n++] = (LO(4, b) << 4) | 0x05;	// pad
 	}
 	return n;
 }
@@ -67,6 +72,11 @@ static const uint8_t decode_6b[64] =
 uint16_t decode_4b6b(const uint8_t *src, uint8_t *dst, uint16_t len)
 {
 	uint16_t i, n;
+
+	if (len < 2)
+	{
+		return 0;
+	}
 
 	// 3 input bytes produce 2 output bytes.
 	for (i = 0, n = 0; i < len - 2; i += 3, n += 2) 

@@ -24,6 +24,7 @@
 #include "ble_srv_common.h"
 #include "nrf_sdh_ble.h"
 #include "ble_link_ctx_manager.h"
+#include "nrf_ble_qwr.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -68,7 +69,7 @@ extern "C" {
     #warning NRF_SDH_BLE_GATT_MAX_MTU_SIZE is not defined.
 #endif
 
-#define BLE_IPS_MAX_DATA_CHAR_LEN    	(150 > BLE_IPS_MAX_DATA_LEN ? BLE_IPS_MAX_DATA_LEN : 150)/**< Maximum length of the RX Characteristic (in bytes). */
+#define BLE_IPS_MAX_DATA_CHAR_LEN    	(244 > BLE_IPS_MAX_DATA_LEN ? BLE_IPS_MAX_DATA_LEN : 244)/**< Maximum length of the RX Characteristic (in bytes). */
 #define BLE_IPS_MAX_RES_CNT_CHAR_LEN    (1 > BLE_IPS_MAX_DATA_LEN ? BLE_IPS_MAX_DATA_LEN : 1) 	 /**< Maximum length of the RX Characteristic (in bytes). */
 #define BLE_IPS_MAX_TMR_TICK_CHAR_LEN   (1 > BLE_IPS_MAX_DATA_LEN ? BLE_IPS_MAX_DATA_LEN : 1)	 /**< Maximum length of the RX Characteristic (in bytes). */
 #define BLE_IPS_MAX_CUS_NAME_CHAR_LEN   (30 > BLE_IPS_MAX_DATA_LEN ? BLE_IPS_MAX_DATA_LEN : 30)	 /**< Maximum length of the RX Characteristic (in bytes). */
@@ -153,6 +154,7 @@ struct ble_ips_s
     uint16_t                     	conn_handle;            /**< Handle of the current connection (as provided by the BLE stack, is BLE_CONN_HANDLE_INVALID if not in a connection). */
     uint8_t 						response_count;
     uint8_t					 		timer_tick;
+    volatile bool                   pending_resp_cnt_notify;
     ble_gatts_char_handles_t        data_char_handles;      /**< Handles related to the data characteristic (as provided by the SoftDevice). */
     ble_gatts_char_handles_t        res_cnt_char_handles;   /**< Handles related to the response count characteristic (as provided by the SoftDevice). */
     ble_gatts_char_handles_t        tmr_tick_char_handles;  /**< Handles related to the TX characteristic (as provided by the SoftDevice). */
@@ -205,6 +207,20 @@ void ble_ips_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context);
 uint32_t ble_ips_data_send(uint8_t *buf, int count, ble_ips_t *p_ips);
 
 uint32_t ble_ips_response_cnt_notify(ble_ips_t *p_ips);
+bool ble_ips_process(ble_ips_t *p_ips);
+
+/**@brief   Queued Write (Long Write) handler for the IPS Data and Custom Name characteristics.
+ *
+ * @details Pass every nrf_ble_qwr event to this function. NRF_BLE_QWR_EVT_AUTH_REQUEST validates
+ *          that entries in the QWR user memory block for the target handle start at offset 0, are
+ *          contiguous, non-empty and end at or below the characteristic limit (244 B for Data,
+ *          30 B for Custom Name). NRF_BLE_QWR_EVT_EXECUTE_WRITE reassembles them with
+ *          nrf_ble_qwr_value_get() and delivers BLE_IPS_EVT_DATA_RX or BLE_IPS_EVT_CUS_NAME_RX
+ *          (also updating the Custom Name GATT DB value). Other handles are rejected.
+ *
+ * @return  A BLE_GATT_STATUS code.
+ */
+uint16_t ble_ips_on_qwr_evt(ble_ips_t * p_ips, nrf_ble_qwr_t * p_qwr, nrf_ble_qwr_evt_t * p_evt);
 
 #ifdef __cplusplus
 }

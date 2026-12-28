@@ -18,6 +18,7 @@
 #include "ble_ips.h"
 #include "ble_srv_common.h"
 #include "app_timer.h"
+#include "app_util_platform.h"
 #include "kit_log.h"
 
 #define BLE_TMR_TICK_ONE_MIN    60000
@@ -170,7 +171,7 @@ static void on_connect(ble_ips_t * p_ips, ble_evt_t const * p_ble_evt)
     uint8_t                    cccd_value[2];
     ble_ips_client_context_t * p_client = NULL;
 	
-    p_ips->conn_handle = p_ble_evt->evt.gatts_evt.conn_handle;
+    p_ips->conn_handle = p_ble_evt->evt.gap_evt.conn_handle;
 
     err_code = blcm_link_ctx_get(p_ips->p_link_ctx_storage,
                                  p_ble_evt->evt.gap_evt.conn_handle,
@@ -180,6 +181,14 @@ static void on_connect(ble_ips_t * p_ips, ble_evt_t const * p_ble_evt)
         KIT_LOG(TAG, "Link context for 0x%02X connection handle could not be fetched.",
                       p_ble_evt->evt.gap_evt.conn_handle);
     }
+    else if (p_client != NULL)
+    {
+        p_client->is_res_cnt_notification_enabled = false;
+        p_client->is_tmr_tick_notification_enabled = false;
+    }
+
+    p_ips->pending_resp_cnt_notify = false;
+    app_timer_start(timerTickTimer, APP_TIMER_TICKS(BLE_TMR_TICK_ONE_MIN), p_ips);
 
     /* Check the hosts CCCD value to inform of readiness to send data using the RX characteristic */
     memset(&gatts_val, 0, sizeof(ble_gatts_value_t));
@@ -225,6 +234,8 @@ static void on_disconnect(ble_ips_t * p_ips, ble_evt_t const * p_ble_evt)
 {
     UNUSED_PARAMETER(p_ble_evt);
     p_ips->conn_handle = BLE_CONN_HANDLE_INVALID;
+    p_ips->pending_resp_cnt_notify = false;
+    app_timer_stop(timerTickTimer);
 }
 
 /**@brief Function for handling the @ref BLE_GATTS_EVT_WRITE event from the SoftDevice.
@@ -238,6 +249,13 @@ static void on_write(ble_ips_t * p_ips, ble_evt_t const * p_ble_evt)
     ble_ips_evt_t                 evt;
     ble_ips_client_context_t    * p_client;
     ble_gatts_evt_write_t const * p_evt_write = &p_ble_evt->evt.gatts_evt.params.write;
+
+    /* Long (Prepare/Execute) writes are reassembled by nrf_ble_qwr from its user memory block and
+     * delivered through ble_ips_on_qwr_evt(); their EXEC/CANCEL write events carry no payload. */
+    if ((p_evt_write->op != BLE_GATTS_OP_WRITE_REQ) && (p_evt_write->op != BLE_GATTS_OP_WRITE_CMD))
+    {
+        return;
+    }
 
     err_code = blcm_link_ctx_get(p_ips->p_link_ctx_storage,
                                  p_ble_evt->evt.gatts_evt.conn_handle,
@@ -323,32 +341,62 @@ static void on_write(ble_ips_t * p_ips, ble_evt_t const * p_ble_evt)
  * @param[in] p_ips     Nordic UART Service structure.
  * @param[in] p_ble_evt Pointer to the event received from BLE stack.
  */
+static uint32_t send_resp_cnt_hvx(ble_ips_t *p_ips)
+{
+    ret_code_t                  err_code = NRF_SUCCESS;
+    ble_gatts_hvx_params_t      hvx_params;
+    ble_ips_client_context_t *  p_client = NULL;
+    uint16_t                    hvx_len;
+
+    CRITICAL_REGION_ENTER();
+    blcm_link_ctx_get(p_ips->p_link_ctx_storage, p_ips->conn_handle, (void *) &p_client);
+    if ((p_ips->conn_handle == BLE_CONN_HANDLE_INVALID) || (p_client == NULL))
+    {
+        p_ips->pending_resp_cnt_notify = false;
+        err_code = NRF_ERROR_NOT_FOUND;
+    }
+    else if (!p_client->is_res_cnt_notification_enabled)
+    {
+        p_ips->pending_resp_cnt_notify = false;
+        err_code = NRF_ERROR_INVALID_STATE;
+    }
+    else
+    {
+        memset(&hvx_params, 0, sizeof(hvx_params));
+        hvx_len = sizeof(p_ips->response_count);
+        hvx_params.handle = p_ips->res_cnt_char_handles.value_handle;
+        hvx_params.p_data = &p_ips->response_count;
+        hvx_params.p_len  = &hvx_len;
+        hvx_params.type   = BLE_GATT_HVX_NOTIFICATION;
+
+        /* Set pending before attempting HVX so SWI2 preemption cannot lose a wakeup. */
+        p_ips->pending_resp_cnt_notify = true;
+        err_code = sd_ble_gatts_hvx(p_ips->conn_handle, &hvx_params);
+        if (err_code != NRF_ERROR_RESOURCES)
+        {
+            p_ips->pending_resp_cnt_notify = false;
+        }
+    }
+    CRITICAL_REGION_EXIT();
+    return err_code;
+}
+
 static void on_hvx_tx_complete(ble_ips_t * p_ips, ble_evt_t const * p_ble_evt)
 {
-    /*ret_code_t                 err_code;
-    ble_ips_evt_t              evt;
-    ble_ips_client_context_t * p_client;
-
-    err_code = blcm_link_ctx_get(p_ips->p_link_ctx_storage,
-                                 p_ble_evt->evt.gatts_evt.conn_handle,
-                                 (void *) &p_client);
-    if (err_code != NRF_SUCCESS)
+    UNUSED_PARAMETER(p_ble_evt);
+    if (p_ips->pending_resp_cnt_notify)
     {
-        NRF_LOG_ERROR("Link context for 0x%02X connection handle could not be fetched.",
-                      p_ble_evt->evt.gatts_evt.conn_handle);
-        return;
+        send_resp_cnt_hvx(p_ips);
     }
+}
 
-    if (p_client->is_notification_enabled)
+bool ble_ips_process(ble_ips_t *p_ips)
+{
+    if (p_ips != NULL && p_ips->pending_resp_cnt_notify)
     {
-        memset(&evt, 0, sizeof(ble_ips_evt_t));
-        evt.type        = BLE_IPS_EVT_TX_RDY;
-        evt.p_ips       = p_ips;
-        evt.conn_handle = p_ble_evt->evt.gatts_evt.conn_handle;
-        evt.p_link_ctx  = p_client;
-
-        p_ips->data_handler(&evt);
-    }*/
+        return (send_resp_cnt_hvx(p_ips) == NRF_SUCCESS);
+    }
+    return false;
 }
 
 void ble_ips_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context)
@@ -393,11 +441,7 @@ static void ble_ips_timer_tick_handle(void *pContext)
     ble_gatts_value_t           gatts_value;
 	uint16_t 					hvx_len;
 	
-	p_ips->timer_tick = p_ips->timer_tick + 1;
-	if(p_ips->timer_tick >= 0xff)
-	{
-		p_ips->timer_tick = 0;
-	}
+	p_ips->timer_tick = (uint8_t)(p_ips->timer_tick + 1U);
     blcm_link_ctx_get(p_ips->p_link_ctx_storage, p_ips->conn_handle, (void *) &p_client);
 	
     if ((p_ips->conn_handle == BLE_CONN_HANDLE_INVALID) || (p_client == NULL))
@@ -449,16 +493,10 @@ static void ble_ips_timer_tick_handle(void *pContext)
 uint32_t ble_ips_response_cnt_notify(ble_ips_t *p_ips) 
 {
     ret_code_t         			err_code = NRF_SUCCESS;
-	ble_gatts_hvx_params_t	   	hvx_params;
 	ble_ips_client_context_t * 	p_client;
     ble_gatts_value_t           gatts_value;
-	uint16_t 					hvx_len;
 	
-	p_ips->response_count = p_ips->response_count + 1;
-	if(p_ips->response_count >= 0xff)
-	{
-		p_ips->response_count = 0;
-	}
+	p_ips->response_count = (uint8_t)(p_ips->response_count + 1U);
 	blcm_link_ctx_get(p_ips->p_link_ctx_storage, p_ips->conn_handle, (void *) &p_client);
 	
     if ((p_ips->conn_handle == BLE_CONN_HANDLE_INVALID) || (p_client == NULL))
@@ -474,7 +512,6 @@ uint32_t ble_ips_response_cnt_notify(ble_ips_t *p_ips)
     }
 
 	//set response count gatt value for reading by client
-	// Initialize value struct.
 	memset(&gatts_value, 0, sizeof(gatts_value));
 	gatts_value.len 	= sizeof(p_ips->response_count);
 	gatts_value.offset	= 0;
@@ -489,15 +526,7 @@ uint32_t ble_ips_response_cnt_notify(ble_ips_t *p_ips)
         return err_code;
 	}
 
-	memset(&hvx_params, 0, sizeof(hvx_params));
-	
-	hvx_len = sizeof(p_ips->response_count);
-	hvx_params.handle = p_ips->res_cnt_char_handles.value_handle;
-	hvx_params.p_data = &p_ips->response_count;
-	hvx_params.p_len  = &hvx_len;
-	hvx_params.type   = BLE_GATT_HVX_NOTIFICATION;
-
-	err_code = sd_ble_gatts_hvx(p_ips->conn_handle, &hvx_params);
+	err_code = send_resp_cnt_hvx(p_ips);
 	
 	if (err_code != NRF_SUCCESS)
 	{
@@ -529,30 +558,146 @@ uint32_t ble_ips_data_send(uint8_t *buf, int count, ble_ips_t *p_ips)
 	err_code = sd_ble_gatts_value_set(p_ips->conn_handle,
 									  p_ips->data_char_handles.value_handle,
 									  &gatts_value);
-
-    uint8_t  value_buf[BLE_IPS_MAX_DATA_CHAR_LEN];
-    ble_gatts_value_t gatts_value1;
-
-    // Initialize value struct.
-    memset(&gatts_value1, 0, sizeof(gatts_value1));
-
-    gatts_value1.len     = count;
-    gatts_value1.offset  = 0;
-    gatts_value1.p_value = value_buf;
-
-    err_code = sd_ble_gatts_value_get(p_ips->conn_handle,
-									  p_ips->data_char_handles.value_handle,
-									  &gatts_value1);
-	
 	if (err_code != NRF_SUCCESS)
 	{
-		KIT_LOG(TAG, "Data access, notify failed: 0x%02x!", err_code);
+		KIT_LOG(TAG, "Data access, set failed: 0x%02x!", err_code);
 		return err_code;
 	}
 	
-	Kit_PrintBytes(TAG, "Data access, notify OK: ", (const uint8_t*)value_buf, count);
+	Kit_PrintBytes(TAG, "Data access, set OK: ", (const uint8_t*)buf, count);
 	
 	return err_code;
+}
+
+/**@brief Validate the queued Data chunks in the QWR user memory block.
+ *
+ * @details Entries for attr_handle must be non-empty, start at offset 0, be contiguous and end at
+ *          or below max_len; every entry header and value must lie inside the block.
+ */
+static uint16_t qwr_check_auth_len(nrf_ble_qwr_t const * p_qwr, uint16_t attr_handle, uint16_t max_len)
+{
+    uint32_t i = 0;
+    uint32_t total_len = 0;
+    bool found = false;
+
+    if (p_qwr->mem_buffer.p_mem == NULL || p_qwr->mem_buffer.len < 6U)
+    {
+        return BLE_GATT_STATUS_ATTERR_INVALID_ATT_VAL_LENGTH;
+    }
+
+    while (i + 2U <= p_qwr->mem_buffer.len)
+    {
+        uint16_t handle = uint16_decode(&(p_qwr->mem_buffer.p_mem[i]));
+        if (handle == BLE_GATT_HANDLE_INVALID)
+        {
+            break;
+        }
+        if (i + 6U > p_qwr->mem_buffer.len)
+        {
+            return BLE_GATT_STATUS_ATTERR_INVALID_ATT_VAL_LENGTH;
+        }
+        i += sizeof(uint16_t);
+        uint16_t val_offset = uint16_decode(&(p_qwr->mem_buffer.p_mem[i]));
+        i += sizeof(uint16_t);
+        uint16_t val_len = uint16_decode(&(p_qwr->mem_buffer.p_mem[i]));
+        i += sizeof(uint16_t);
+
+        if (i + val_len > p_qwr->mem_buffer.len)
+        {
+            return BLE_GATT_STATUS_ATTERR_INVALID_ATT_VAL_LENGTH;
+        }
+        if (handle == attr_handle)
+        {
+            uint32_t end = (uint32_t)val_offset + (uint32_t)val_len;
+            if (val_len == 0 || val_offset != total_len || end > max_len)
+            {
+                return BLE_GATT_STATUS_ATTERR_INVALID_ATT_VAL_LENGTH;
+            }
+            total_len = end;
+            found = true;
+        }
+        i += val_len;
+    }
+
+    return (found && total_len > 0 && total_len <= max_len)
+               ? BLE_GATT_STATUS_SUCCESS
+               : BLE_GATT_STATUS_ATTERR_INVALID_ATT_VAL_LENGTH;
+}
+
+uint16_t ble_ips_on_qwr_evt(ble_ips_t * p_ips, nrf_ble_qwr_t * p_qwr, nrf_ble_qwr_evt_t * p_evt)
+{
+    /* SoftDevice event context only (never re-entered); keeps 244 B off the SD_EVT ISR stack. */
+    static uint8_t s_qwr_rx_buf[BLE_IPS_MAX_DATA_CHAR_LEN];
+
+    if ((p_ips == NULL) || (p_qwr == NULL) || (p_evt == NULL))
+    {
+        return BLE_GATT_STATUS_ATTERR_INVALID;
+    }
+
+    uint16_t           max_len;
+    ble_ips_evt_type_t evt_type;
+
+    if (p_evt->attr_handle == p_ips->data_char_handles.value_handle)
+    {
+        max_len  = BLE_IPS_MAX_DATA_CHAR_LEN;
+        evt_type = BLE_IPS_EVT_DATA_RX;
+    }
+    else if (p_evt->attr_handle == p_ips->cus_name_char_handles.value_handle)
+    {
+        max_len  = BLE_IPS_MAX_CUS_NAME_CHAR_LEN;
+        evt_type = BLE_IPS_EVT_CUS_NAME_RX;
+    }
+    else
+    {
+        return BLE_GATT_STATUS_ATTERR_REQUEST_NOT_SUPPORTED;
+    }
+
+    switch (p_evt->evt_type)
+    {
+        case NRF_BLE_QWR_EVT_AUTH_REQUEST:
+            return qwr_check_auth_len(p_qwr, p_evt->attr_handle, max_len);
+
+        case NRF_BLE_QWR_EVT_EXECUTE_WRITE:
+        {
+            ble_ips_evt_t evt;
+            uint16_t      rx_len = max_len;
+
+            if ((p_ips->data_handler == NULL) ||
+                (qwr_check_auth_len(p_qwr, p_evt->attr_handle, max_len) != BLE_GATT_STATUS_SUCCESS))
+            {
+                return BLE_GATT_STATUS_ATTERR_INVALID_ATT_VAL_LENGTH;
+            }
+            memset(s_qwr_rx_buf, 0, sizeof(s_qwr_rx_buf));
+            if ((nrf_ble_qwr_value_get(p_qwr, p_evt->attr_handle, s_qwr_rx_buf, &rx_len) != NRF_SUCCESS) ||
+                (rx_len == 0))
+            {
+                return BLE_GATT_STATUS_ATTERR_INVALID_ATT_VAL_LENGTH;
+            }
+
+            if (evt_type == BLE_IPS_EVT_CUS_NAME_RX)
+            {
+                ble_gatts_value_t gatts_val;
+                memset(&gatts_val, 0, sizeof(gatts_val));
+                gatts_val.len     = rx_len;
+                gatts_val.offset  = 0;
+                gatts_val.p_value = s_qwr_rx_buf;
+                (void)sd_ble_gatts_value_set(BLE_CONN_HANDLE_INVALID, p_evt->attr_handle, &gatts_val);
+            }
+
+            memset(&evt, 0, sizeof(evt));
+            evt.type                  = evt_type;
+            evt.p_ips                 = p_ips;
+            evt.conn_handle           = p_ips->conn_handle;
+            evt.p_link_ctx            = NULL;
+            evt.params.rx_data.p_data = s_qwr_rx_buf;
+            evt.params.rx_data.length = rx_len;
+            p_ips->data_handler(&evt);
+            return BLE_GATT_STATUS_SUCCESS;
+        }
+
+        default:
+            return BLE_GATT_STATUS_ATTERR_REQUEST_NOT_SUPPORTED;
+    }
 }
 
 uint32_t ble_ips_init(ble_ips_t * p_ips, ble_ips_init_t const * p_ips_init, uint8_t* p_cus_name, uint8_t cus_name_len)
@@ -577,6 +722,7 @@ uint32_t ble_ips_init(ble_ips_t * p_ips, ble_ips_init_t const * p_ips_init, uint
     p_ips->conn_handle = BLE_CONN_HANDLE_INVALID;
     p_ips->response_count = 0;
     p_ips->timer_tick = 0;
+    p_ips->pending_resp_cnt_notify = false;
 
     /**@snippet [Adding proprietary Service to the SoftDevice] */
     // Add a custom base UUID.
@@ -748,7 +894,6 @@ uint32_t ble_ips_init(ble_ips_t * p_ips, ble_ips_init_t const * p_ips_init, uint
     }
 
 	app_timer_create(&timerTickTimer, APP_TIMER_MODE_REPEATED, ble_ips_timer_tick_handle);
-	app_timer_start(timerTickTimer, APP_TIMER_TICKS(BLE_TMR_TICK_ONE_MIN), p_ips);
 
 	return NRF_SUCCESS;
 }

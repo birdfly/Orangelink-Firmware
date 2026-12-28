@@ -66,6 +66,7 @@ ret_code_t nrf_ble_qwr_init(nrf_ble_qwr_t            * p_qwr,
     memset(p_qwr->attr_handles, 0, sizeof(p_qwr->attr_handles));
     p_qwr->nb_registered_attr        = 0;
     p_qwr->is_user_mem_reply_pending = false;
+    p_qwr->is_noauth_session_armed   = false;
     p_qwr->mem_buffer                = p_qwr_init->mem_buffer;
     p_qwr->callback                  = p_qwr_init->callback;
     p_qwr->nb_written_handles        = 0;
@@ -109,19 +110,30 @@ ret_code_t nrf_ble_qwr_value_get(nrf_ble_qwr_t * p_qwr,
     VERIFY_PARAM_NOT_NULL(p_len);
     VERIFY_MODULE_INITIALIZED();
 
-    uint16_t i          = 0;
-    uint16_t handle     = BLE_GATT_HANDLE_INVALID;
-    uint16_t val_len    = 0;
-    uint16_t val_offset = 0;
-    uint16_t cur_len    = 0;
+    uint32_t i       = 0;
+    uint32_t cur_len = 0;
+    uint32_t mem_len = p_qwr->mem_buffer.len;
 
-    do
+    if (p_qwr->mem_buffer.p_mem == NULL)
     {
-        handle = uint16_decode(&(p_qwr->mem_buffer.p_mem[i]));
+        return NRF_ERROR_NULL;
+    }
+
+    /* Each entry is {handle, offset, len, value[len]}; a zero handle terminates the list.
+     * Every field is bounds-checked against the user memory block before it is read. */
+    while ((i + sizeof(uint16_t)) <= mem_len)
+    {
+        uint16_t handle = uint16_decode(&(p_qwr->mem_buffer.p_mem[i]));
+        uint16_t val_offset;
+        uint16_t val_len;
 
         if (handle == BLE_GATT_HANDLE_INVALID)
         {
             break;
+        }
+        if ((i + 3U * sizeof(uint16_t)) > mem_len)
+        {
+            return NRF_ERROR_INVALID_LENGTH;
         }
 
         i         += sizeof(uint16_t);
@@ -130,25 +142,75 @@ ret_code_t nrf_ble_qwr_value_get(nrf_ble_qwr_t * p_qwr,
         val_len    = uint16_decode(&(p_qwr->mem_buffer.p_mem[i]));
         i         += sizeof(uint16_t);
 
+        if ((i + val_len) > mem_len)
+        {
+            return NRF_ERROR_INVALID_LENGTH;
+        }
+
         if (handle == attr_handle)
         {
-            cur_len = val_offset + val_len;
-            if (cur_len <= *p_len)
-            {
-                memcpy((p_mem + val_offset), &(p_qwr->mem_buffer.p_mem[i]), val_len);
-            }
-            else
+            uint32_t end = (uint32_t)val_offset + (uint32_t)val_len;
+            if (end > *p_len)
             {
                 return NRF_ERROR_NO_MEM;
             }
+            memcpy((p_mem + val_offset), &(p_qwr->mem_buffer.p_mem[i]), val_len);
+            cur_len = end;
         }
 
         i += val_len;
     }
-    while (i < p_qwr->mem_buffer.len);
 
-    *p_len = cur_len;
+    *p_len = (uint16_t)cur_len;
     return NRF_SUCCESS;
+}
+
+
+/**@brief Clear the user memory block and end any queued write session.
+ *
+ * @details Only called while the application owns the block: before it is handed to the
+ *          SoftDevice (USER_MEM_REQUEST), after the SoftDevice returns it (USER_MEM_RELEASE),
+ *          or after the link is gone (DISCONNECTED). This guarantees that a later queued write
+ *          never parses stale entries from an earlier, longer or cancelled one.
+ */
+static void mem_buffer_reset(nrf_ble_qwr_t * p_qwr)
+{
+    if ((p_qwr->mem_buffer.p_mem != NULL) && (p_qwr->mem_buffer.len > 0))
+    {
+        memset(p_qwr->mem_buffer.p_mem, 0, p_qwr->mem_buffer.len);
+    }
+    p_qwr->nb_written_handles      = 0;
+    p_qwr->is_noauth_session_armed = false;
+}
+
+
+/**@brief Return true if the user memory block holds at least one entry for attr_handle. */
+static bool mem_buffer_has_handle(nrf_ble_qwr_t const * p_qwr, uint16_t attr_handle)
+{
+    uint32_t i       = 0;
+    uint32_t mem_len = p_qwr->mem_buffer.len;
+
+    if (p_qwr->mem_buffer.p_mem == NULL)
+    {
+        return false;
+    }
+
+    while ((i + 3U * sizeof(uint16_t)) <= mem_len)
+    {
+        uint16_t handle  = uint16_decode(&(p_qwr->mem_buffer.p_mem[i]));
+        uint16_t val_len = uint16_decode(&(p_qwr->mem_buffer.p_mem[i + 2U * sizeof(uint16_t)]));
+
+        if (handle == BLE_GATT_HANDLE_INVALID)
+        {
+            return false;
+        }
+        if (handle == attr_handle)
+        {
+            return true;
+        }
+        i += 3U * sizeof(uint16_t) + val_len;
+    }
+    return false;
 }
 #endif
 
@@ -187,6 +249,7 @@ static void user_mem_reply(nrf_ble_qwr_t * p_qwr)
         }
         else
         {
+            p_qwr->is_user_mem_reply_pending = false;
             p_qwr->error_handler(err_code);
         }
     }
@@ -204,6 +267,11 @@ static void on_user_mem_request(nrf_ble_qwr_t          * p_qwr,
     if ((p_common_evt->params.user_mem_request.type == BLE_USER_MEM_TYPE_GATTS_QUEUED_WRITES) &&
         (p_common_evt->conn_handle == p_qwr->conn_handle))
     {
+#if (NRF_BLE_QWR_MAX_ATTR > 0)
+        // A new queued write starts: the block is still owned by the application here.
+        mem_buffer_reset(p_qwr);
+        p_qwr->is_noauth_session_armed = true;
+#endif
         p_qwr->is_user_mem_reply_pending = true;
         user_mem_reply(p_qwr);
     }
@@ -222,8 +290,8 @@ static void on_user_mem_release(nrf_ble_qwr_t          * p_qwr,
     if ((p_common_evt->params.user_mem_release.type == BLE_USER_MEM_TYPE_GATTS_QUEUED_WRITES) &&
         (p_common_evt->conn_handle == p_qwr->conn_handle))
     {
-        // Cancel the current operation.
-        p_qwr->nb_written_handles = 0;
+        // The SoftDevice has returned the block: cancel the current operation and wipe it.
+        mem_buffer_reset(p_qwr);
     }
 #endif
 }
@@ -244,6 +312,9 @@ static void on_prepare_write(nrf_ble_qwr_t               * p_qwr,
 
     auth_reply.params.write.gatt_status = NRF_BLE_QWR_REJ_REQUEST_ERR_CODE;
     auth_reply.type                     = BLE_GATTS_AUTHORIZE_TYPE_WRITE;
+
+    // This queue is authorization-handled (BUF_AUTH); the NOAUTH path must not dispatch it again.
+    p_qwr->is_noauth_session_armed = false;
 
     uint32_t i;
 
@@ -372,6 +443,56 @@ static void on_cancel_write(nrf_ble_qwr_t               * p_qwr,
     }
     p_qwr->nb_written_handles = 0;
 }
+
+
+/**@brief Handle the end of a queued write for attributes without write authorization (BUF_NOAUTH).
+ *
+ * @details With wr_auth = 0 the SoftDevice stores the Prepare Write data in the user memory block
+ *          and reports only BLE_GATTS_EVT_WRITE with op EXEC_WRITE_REQ_NOW or EXEC_WRITE_REQ_CANCEL.
+ *          sd_ble_gatts_rw_authorize_reply() must not be called. The handle carried by the event is
+ *          not used: the written handles are taken from the user memory block itself, so the result
+ *          is the same whether the SoftDevice reports BLE_GATT_HANDLE_INVALID or the target handle.
+ *          Only a session armed by our own user_mem_reply is dispatched, and at most once.
+ *
+ * @param[in]   p_qwr  QWR structure.
+ * @param[in]   op     Write operation (BLE_GATTS_OPS).
+ */
+static void on_noauth_exec_write(nrf_ble_qwr_t * p_qwr, uint8_t op)
+{
+    bool armed = p_qwr->is_noauth_session_armed;
+
+    p_qwr->is_noauth_session_armed = false;
+    p_qwr->nb_written_handles      = 0;
+
+    if (!armed || (op != BLE_GATTS_OP_EXEC_WRITE_REQ_NOW) || (p_qwr->callback == NULL))
+    {
+        return;
+    }
+
+    for (uint32_t i = 0; i < p_qwr->nb_registered_attr; i++)
+    {
+        nrf_ble_qwr_evt_t evt;
+        uint16_t          attr_handle = p_qwr->attr_handles[i];
+
+        if (!mem_buffer_has_handle(p_qwr, attr_handle))
+        {
+            continue;
+        }
+
+        evt.evt_type    = NRF_BLE_QWR_EVT_AUTH_REQUEST;
+        evt.attr_handle = attr_handle;
+        if (p_qwr->callback(p_qwr, &evt) != BLE_GATT_STATUS_SUCCESS)
+        {
+            continue;
+        }
+
+        evt.evt_type    = NRF_BLE_QWR_EVT_EXECUTE_WRITE;
+        evt.attr_handle = attr_handle;
+        /*lint -e534 -save "Ignoring return value of function" */
+        p_qwr->callback(p_qwr, &evt);
+        /*lint -restore*/
+    }
+}
 #endif
 
 /**@brief Handle a rw_authorize_request event.
@@ -470,12 +591,24 @@ void nrf_ble_qwr_on_ble_evt(ble_evt_t const * p_ble_evt, void * p_context)
             on_rw_authorize_request(p_qwr, &p_ble_evt->evt.gatts_evt);
             break; // BLE_GATTS_EVT_RW_AUTHORIZE_REQUEST
 
+#if (NRF_BLE_QWR_MAX_ATTR > 0)
+        case BLE_GATTS_EVT_WRITE:
+            if ((p_ble_evt->evt.gatts_evt.conn_handle == p_qwr->conn_handle) &&
+                ((p_ble_evt->evt.gatts_evt.params.write.op == BLE_GATTS_OP_EXEC_WRITE_REQ_NOW) ||
+                 (p_ble_evt->evt.gatts_evt.params.write.op == BLE_GATTS_OP_EXEC_WRITE_REQ_CANCEL)))
+            {
+                on_noauth_exec_write(p_qwr, p_ble_evt->evt.gatts_evt.params.write.op);
+            }
+            break; // BLE_GATTS_EVT_WRITE
+#endif
+
         case BLE_GAP_EVT_DISCONNECTED:
             if (p_ble_evt->evt.gap_evt.conn_handle == p_qwr->conn_handle)
             {
                 p_qwr->conn_handle = BLE_CONN_HANDLE_INVALID;
+                p_qwr->is_user_mem_reply_pending = false;
 #if (NRF_BLE_QWR_MAX_ATTR > 0)
-                p_qwr->nb_written_handles = 0;
+                mem_buffer_reset(p_qwr);
 #endif
             }
             break; // BLE_GAP_EVT_DISCONNECTED

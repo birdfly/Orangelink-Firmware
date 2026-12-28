@@ -1,6 +1,7 @@
 #ifndef __APP_FACTORY_H__
 #define __APP_FACTORY_H__
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -13,6 +14,8 @@ extern "C" {
 void Fct_Init(void);
 void Fct_StartLoop(void);
 void Fct_StopLoop(void);
+bool Fct_Process(void);
+void Fct_ClearQueue(void);
 void Fct_PutReq(const uint8_t *pBuf, uint16_t len);
 bool Fct_GetStatus(void);
 

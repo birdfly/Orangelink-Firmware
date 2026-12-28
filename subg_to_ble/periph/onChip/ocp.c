@@ -20,22 +20,32 @@
 #include "nrf_pwr_mgmt.h"
 #include "app_timer.h"
 #include "nrf_drv_wdt.h"
-#include "nrf_drv_timer.h"
+#include "app_util_platform.h"
 #include "nrf_fstorage.h"
 #include "nrf_fstorage_sd.h"
 #include "boards.h"
 #include "kit_log.h"
+#include "ocp.h"
 
 #define TAG "OCP"
 /*******************************************************************************
  * flash
  ******************************************************************************/ 
 #ifndef USER_DEBUG
+#if defined(__CC_ARM)
 const uint32_t flashProtectSet __attribute__((used, at(0x10001208))) = 0xFFFFFF00;
+#else
+const uint32_t flashProtectSet __attribute__((used, section(".uicr"))) = 0xFFFFFF00;
 #endif
+#endif
+
+/* Result of the last fstorage operation; written in SoC event context before fstorage reports
+ * idle to thread mode (nrf_fstorage_sd sets IDLE and calls the handler in the same ISR). */
+static volatile ret_code_t s_flash_result = NRF_ERROR_INTERNAL;
 
 static void flash_event_handle(nrf_fstorage_evt_t * pEvt)
 {
+    s_flash_result = pEvt->result;
     if (pEvt->result != NRF_SUCCESS)
     {
         KIT_LOG(TAG, "--> Event received: ERROR while executing an fstorage operation.");
@@ -74,13 +84,37 @@ NRF_FSTORAGE_DEF(nrf_fstorage_t fstorage) =
     .end_addr   = FLASH_END_ADDR,
 };
 
-static void wait_flash_ready(nrf_fstorage_t const * pFstorage)
+#define FLASH_WAIT_TIMEOUT_MS 6000ULL
+
+/* Returns true if fstorage became idle before FLASH_WAIT_TIMEOUT_MS. */
+static bool wait_flash_ready(nrf_fstorage_t const * pFstorage)
 {
-    /* While fstorage is busy, sleep and wait for an event. */
+    uint64_t startMs = Timer_GetCnt();
+    uint64_t lastWdtMs = startMs;
+
+    if (nrf_fstorage_is_busy(pFstorage))
+    {
+        Wdt_FeedMain();
+    }
+
+    /* While fstorage is busy, sleep and wait for an event within a bounded
+     * timeout while feeding WDT so BLE-busy flash writes do not reset mid-erase. */
     while (nrf_fstorage_is_busy(pFstorage))
     {
+        uint64_t now = Timer_GetCnt();
+        if ((now - startMs) >= FLASH_WAIT_TIMEOUT_MS)
+        {
+            KIT_LOG(TAG, "Flash ready wait timeout!");
+            return false;
+        }
+        if ((now - lastWdtMs) >= 1000ULL)
+        {
+            Wdt_FeedMain();
+            lastWdtMs = now;
+        }
         nrf_pwr_mgmt_run();
     }
+    return true;
 }
 
 void Flash_Read(void* pDest, const uint32_t srcAddr, uint32_t len)
@@ -88,17 +122,36 @@ void Flash_Read(void* pDest, const uint32_t srcAddr, uint32_t len)
     memcpy((uint8_t*)pDest, (uint8_t*)srcAddr, len);
 }
 
-void Flash_Write(uint32_t pageAddr, void const * pData, uint32_t len)
+bool Flash_Write(uint32_t pageAddr, void const * pData, uint32_t len)
 {
-    uint32_t err = NRF_SUCCESS;
+	/* A previous operation that timed out may still be queued: never stack a new one on it. */
+	if (nrf_fstorage_is_busy(&fstorage))
+	{
+		return false;
+	}
 
-	err = nrf_fstorage_erase(&fstorage, pageAddr, 1, NULL);
-	APP_ERROR_CHECK(err);
-	wait_flash_ready(&fstorage);
+	s_flash_result = NRF_ERROR_INTERNAL;
+	if (nrf_fstorage_erase(&fstorage, pageAddr, 1, NULL) != NRF_SUCCESS)
+	{
+		return false;
+	}
+	if (!wait_flash_ready(&fstorage) || (s_flash_result != NRF_SUCCESS))
+	{
+		KIT_LOG(TAG, "Flash erase failed, write skipped!");
+		return false;
+	}
 
-	err = nrf_fstorage_write(&fstorage, pageAddr, pData, len, NULL);
-	APP_ERROR_CHECK(err);
-	wait_flash_ready(&fstorage);
+	s_flash_result = NRF_ERROR_INTERNAL;
+	if (nrf_fstorage_write(&fstorage, pageAddr, pData, len, NULL) != NRF_SUCCESS)
+	{
+		return false;
+	}
+	if (!wait_flash_ready(&fstorage) || (s_flash_result != NRF_SUCCESS))
+	{
+		KIT_LOG(TAG, "Flash write failed!");
+		return false;
+	}
+	return true;
 }
 
 void Flash_Init(void)
@@ -150,12 +203,35 @@ void Flash_Init(void)
 /*******************************************************************************
  * watch dog
  ******************************************************************************/ 
+/* WDT pauses automatically in WFE/sleep (NRFX_WDT_CONFIG_BEHAVIOUR = 8), so it only counts
+ * CPU-active time (mostly brief S112 BLE LL ISRs: ~3-16 ms/s -> < 250 ms per 15 s vs 3000 ms
+ * timeout, >12x margin). Keep the timer to prevent accumulated LL ISR ticks tripping WDT during
+ * long idle BLE connections, while cutting wakeups 10x (57,600/day -> 5,760/day). */
+#define WDT_WAKE_INTERVAL_MS 15000
+
+APP_TIMER_DEF(m_wdt_wake_timer);
 static nrf_drv_wdt_channel_id wdtChannelId;
+static volatile bool m_wdt_feed_due = false;
 
 void wdt_feed(void *pContext)
 {
+	(void)pContext;
 	//feed watch dog
 	nrf_drv_wdt_channel_feed(wdtChannelId);
+}
+
+static void wdt_wake_timer_handle(void *pContext)
+{
+	(void)pContext;
+	// Only signal main thread mode loop; never blind-feed WDT inside ISR.
+	m_wdt_feed_due = true;
+}
+
+void Wdt_FeedMain(void)
+{
+	(void)Timer_GetCnt();
+	m_wdt_feed_due = false;
+	wdt_feed(NULL);
 }
 
 static void wdt_event_handle(void)
@@ -174,6 +250,11 @@ void Wdt_Init(void)
     err = nrf_drv_wdt_channel_alloc(&wdtChannelId);
     APP_ERROR_CHECK(err);
     nrf_drv_wdt_enable();
+
+    err = app_timer_create(&m_wdt_wake_timer, APP_TIMER_MODE_REPEATED, wdt_wake_timer_handle);
+    APP_ERROR_CHECK(err);
+    err = app_timer_start(m_wdt_wake_timer, APP_TIMER_TICKS(WDT_WAKE_INTERVAL_MS), NULL);
+    APP_ERROR_CHECK(err);
 }
 
 /*******************************************************************************
@@ -257,57 +338,37 @@ void Log_Init(void)
 }
 
 /*******************************************************************************
- * timer
+ * timer (64-bit monotonic RTC1 ms clock; TIMER1 removed)
  ******************************************************************************/
-static const nrf_drv_timer_t timer = NRF_DRV_TIMER_INSTANCE(TIMER_INSTANCE);
-static uint32_t totalTimerCnt = 0;
-static uint32_t wdtTimerCnt = 0;
+#define RTC1_MAX_COUNTER 0x01000000ULL
 
-//Handler for timer events.
-static void timr_evt_handle(nrf_timer_event_t eventType, void* pContext)
-{
-    switch (eventType)
-    {
-        case NRF_TIMER_EVENT_COMPARE0:
-			totalTimerCnt++;
-			wdtTimerCnt++;
-			
-			if(wdtTimerCnt == WDT_FEED_INTVL)
-			{
-				wdtTimerCnt = 0;
-				wdt_feed(NULL);
-			}
-            break;
-
-        default:
-            //Do nothing.
-            break;
-    }
-}
+static uint32_t s_rtc_last = 0;
+static uint64_t s_rtc_high = 0;
 
 void Timer_Init(void)
 {
-    uint32_t timeTicks;
-    uint32_t err = NRF_SUCCESS;
-	
-    //Configure TIMER_LED for generating simple light effect - leds on board will invert his state one after the other.
-    nrf_drv_timer_config_t timerCfg = NRF_DRV_TIMER_DEFAULT_CONFIG;
-	
-    err = nrf_drv_timer_init(&timer, &timerCfg, timr_evt_handle);
-    APP_ERROR_CHECK(err);
-
-    timeTicks = nrf_drv_timer_ms_to_ticks(&timer, TIMER_PERIOD_MS);
-
-    nrf_drv_timer_extended_compare(&timer, NRF_TIMER_CC_CHANNEL0, timeTicks, NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK, true);
-
-    nrf_drv_timer_enable(&timer);
-
-	totalTimerCnt = 0;
+    CRITICAL_REGION_ENTER();
+    s_rtc_last = NRF_RTC1->COUNTER & 0x00FFFFFFUL;
+    s_rtc_high = 0;
+    CRITICAL_REGION_EXIT();
 }
 
-uint32_t Timer_GetCnt(void)
+uint64_t Timer_GetCnt(void)
 {
-	return totalTimerCnt;
+    uint32_t now;
+    uint64_t ticks64;
+
+    CRITICAL_REGION_ENTER();
+    now = NRF_RTC1->COUNTER & 0x00FFFFFFUL;
+    if (now < s_rtc_last)
+    {
+        s_rtc_high += RTC1_MAX_COUNTER;
+    }
+    s_rtc_last = now;
+    ticks64 = s_rtc_high + (uint64_t)now;
+    CRITICAL_REGION_EXIT();
+
+    return (ticks64 * 1000ULL) >> 15;
 }
 
 /*******************************************************************************
@@ -328,5 +389,98 @@ void Dcdc_Enable(void)//must
 {	 
 	NRF_POWER->DCDCEN = 1;
 }
+
+/*******************************************************************************
+ * Pure-OTA early-boot rescue guard & zero-stack fault handlers
+ ******************************************************************************/
+#define OTA_BOOT_GUARD_MAGIC      ((uint32_t)0x4F524744U) /* "ORGD" */
+#define OTA_BOOT_GUARD_MAGIC_INV  ((uint32_t)(~OTA_BOOT_GUARD_MAGIC))
+#define OTA_BOOT_GUARD_ARMED_VAL  0xA5A55A5AUL
+#define OTA_BOOT_GUARD_MAX_STRIKE 3U
+#define OTA_DFU_GPREGRET_START    0xB1UL
+
+typedef struct
+{
+    uint32_t magic;
+    uint32_t magic_inv;
+    uint32_t strike_cnt;
+    uint32_t boot_armed;
+} ota_boot_guard_t;
+
+#if defined(__arm__) || defined(__thumb__)
+static ota_boot_guard_t s_ota_boot_guard __attribute__((section(".noinit"), used));
+#else
+static ota_boot_guard_t s_ota_boot_guard;
+#endif
+
+void OtaBootGuard_EarlyCheck(void)
+{
+    uint32_t reas = nrf_power_resetreas_get();
+    uint32_t fault_mask = NRF_POWER_RESETREAS_SREQ_MASK |
+                          NRF_POWER_RESETREAS_DOG_MASK |
+                          NRF_POWER_RESETREAS_LOCKUP_MASK;
+
+    if ((s_ota_boot_guard.magic != OTA_BOOT_GUARD_MAGIC) ||
+        (s_ota_boot_guard.magic_inv != OTA_BOOT_GUARD_MAGIC_INV) ||
+        (reas == 0U))
+    {
+        s_ota_boot_guard.magic      = OTA_BOOT_GUARD_MAGIC;
+        s_ota_boot_guard.magic_inv  = OTA_BOOT_GUARD_MAGIC_INV;
+        s_ota_boot_guard.strike_cnt = 0U;
+        s_ota_boot_guard.boot_armed = 0U;
+    }
+    else if ((s_ota_boot_guard.boot_armed == OTA_BOOT_GUARD_ARMED_VAL) &&
+             ((reas & fault_mask) != 0U))
+    {
+        s_ota_boot_guard.strike_cnt++;
+        if (s_ota_boot_guard.strike_cnt >= OTA_BOOT_GUARD_MAX_STRIKE)
+        {
+            s_ota_boot_guard.strike_cnt = 0U;
+            s_ota_boot_guard.boot_armed = 0U;
+            nrf_power_resetreas_clear(reas);
+            /* Called before SoftDevice enable so direct GPREGRET write has no MWU/SVC hazard. */
+            NRF_POWER->GPREGRET = OTA_DFU_GPREGRET_START;
+            __DSB();
+            NVIC_SystemReset();
+            return;
+        }
+    }
+
+    s_ota_boot_guard.boot_armed = OTA_BOOT_GUARD_ARMED_VAL;
+}
+
+void OtaBootGuard_MarkHealthy(void)
+{
+    if (s_ota_boot_guard.boot_armed != 0U)
+    {
+        s_ota_boot_guard.boot_armed = 0U;
+        s_ota_boot_guard.strike_cnt = 0U;
+    }
+}
+
+void OtaBootGuard_Disarm(void)
+{
+    s_ota_boot_guard.boot_armed = 0U;
+    s_ota_boot_guard.strike_cnt = 0U;
+}
+
+#if defined(__arm__) || defined(__thumb__)
+/* Zero-stack fault handlers: trigger immediate SYSRESETREQ without pushing to a possibly
+ * overflowed MSP, so early faults never hang forever and feed OtaBootGuard_EarlyCheck(). */
+__attribute__((naked)) void HardFault_Handler(void)
+{
+    __asm volatile (
+        "ldr r0, =0xE000ED0C\n"
+        "ldr r1, =0x05FA0004\n"
+        "str r1, [r0]\n"
+        "dsb\n"
+        "b .\n"
+    );
+}
+
+__attribute__((alias("HardFault_Handler"))) void MemoryManagement_Handler(void);
+__attribute__((alias("HardFault_Handler"))) void BusFault_Handler(void);
+__attribute__((alias("HardFault_Handler"))) void UsageFault_Handler(void);
+#endif
 
 

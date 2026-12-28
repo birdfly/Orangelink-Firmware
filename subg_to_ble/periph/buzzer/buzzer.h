@@ -32,6 +32,7 @@ typedef enum
 
 void Buzzer_Init(void);
 void Buzzer_Ctrl(eBuzAction_t action, uint16_t actionTimes);
+void Buzzer_StopImmediate(void);
 
 #ifdef __cplusplus
 }

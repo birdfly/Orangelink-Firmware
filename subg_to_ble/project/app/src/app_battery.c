@@ -33,7 +33,8 @@
 APP_TIMER_DEF(batDetTimer);
 static uint8_t battLevel = 0;
 static uint16_t battVoltage = 0;
-static const uint16_t voltageTable[] = {3100, 3000, 2900, 2800, 2700, 2600, 2500, 2550, 2400};
+static volatile bool battCheckPending = false;
+static const uint16_t voltageTable[] = {3100, 3000, 2900, 2800, 2700, 2600, 2550, 2500, 2400};
 static const uint8_t percentageTable[] = {100, 90, 80, 70, 60, 50, 40, 30, 20};//must correspond to voltageTable
 
 static void adc_callback(nrfx_saadc_evt_t const *pEvt)
@@ -75,7 +76,11 @@ static uint8_t batt_detect(void)
 	}
 	adc_uninit();
 	adcResult = adcResult / 2;
-	battVoltage = (uint16_t)((float)adcResult / BAT_ADC_MAX_VALUE * BAT_MAX_VOLTAGE);
+	if (adcResult < 0)
+	{
+		adcResult = 0;
+	}
+	battVoltage = (uint16_t)(((uint32_t)adcResult * BAT_MAX_VOLTAGE + (BAT_ADC_MAX_VALUE / 2)) / BAT_ADC_MAX_VALUE);
 	    
     //find the first value which is < volatage
     for(i = 0; i < length; i++) 
@@ -102,8 +107,20 @@ static uint8_t batt_detect(void)
 
 static void batt_low_check_handle(void *pContext)
 {
+	(void)pContext;
+	battCheckPending = true;
+}
+
+bool Batt_Process(void)
+{
 	static bool flag = false;
 	uint8_t batt = 0;
+
+	if(!battCheckPending)
+	{
+		return false;
+	}
+	battCheckPending = false;
 	
 	batt = batt_detect();
 	if(batt <= 10 && !flag)
@@ -111,18 +128,23 @@ static void batt_low_check_handle(void *pContext)
 		Idc_SetType(INDICATE_LOW_POWER);
 		flag = true;
 	}
-	else if(batt >= 30 && flag)
+	else if(batt >= 30)
 	{
-		if(Ble_GetState() == BLE_STATE_ADV)
+		bool cleared = Idc_ClearLowPower();
+		if (flag || cleared)
 		{
-			Idc_SetType(INDICATE_ADV);
+			if(Ble_GetState() == BLE_STATE_ADV)
+			{
+				Idc_SetType(INDICATE_ADV);
+			}
+			else
+			{
+				Idc_SetType(INDICATE_CONNECTED);
+			}
+			flag = false;
 		}
-		else
-		{
-			Idc_SetType(INDICATE_CONNECTED);
-		}
-		flag = false;
 	}
+	return true;
 }
 
 void Batt_Init(void)

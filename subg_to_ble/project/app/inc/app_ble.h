@@ -16,6 +16,7 @@
 #ifndef __APP_BLE_H__
 #define __APP_BLE_H__
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -28,9 +29,10 @@ typedef enum
 }eBleState_t;
 
 void Ble_Init(void);
+bool Ble_Process(void);
 void Ble_IpsNotifyRespCntAndSendData(uint8_t *data, int len);
 eBleState_t Ble_GetState(void);
-void Ble_NusSendData(uint8_t *data, uint8_t len);
+void Ble_NusSendData(uint8_t *data, uint16_t len);
 
 #ifdef __cplusplus
 }

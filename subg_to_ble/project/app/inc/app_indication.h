@@ -16,6 +16,7 @@
 #ifndef __APP_INDICATION_H__
 #define __APP_INDICATION_H__
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,11 +31,13 @@ typedef enum
 	INDICATE_LOW_POWER,
 	INDICATE_NONE_SN,
 	INDICATE_FAC_TEST_START,
-	INDICATE_FAC_TEST_STOP
+	INDICATE_FAC_TEST_STOP,
+	INDICATE_FAC_TEST_STOP_SILENT
 }eIndicationType_t;
 
 void Idc_Init(void);
 void Idc_SetType(eIndicationType_t type);
+bool Idc_ClearLowPower(void);
 
 #ifdef __cplusplus
 }

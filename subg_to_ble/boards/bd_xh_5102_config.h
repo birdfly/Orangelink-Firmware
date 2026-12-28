@@ -62,10 +62,10 @@ extern "C" {
 #define FLASH_PAGE_0_ADDR			(FLASH_PAGE_1_ADDR + FLASH_PAGE_SIZE)
 
 //user config
-#define FW_VERSION_MAJOR		0x01
-#define FW_VERSION_MINOR		0x00
-#define HW_VERSION_MAJOR		0x02
-#define HW_VERSION_MINOR		0x06
+#define FW_VERSION_MAJOR		0x03
+#define FW_VERSION_MINOR		0x05
+#define HW_VERSION_MAJOR		0x01
+#define HW_VERSION_MINOR		0x01
 
 #define BLE_DEFAULT_NAME  		"OrangePro"
 

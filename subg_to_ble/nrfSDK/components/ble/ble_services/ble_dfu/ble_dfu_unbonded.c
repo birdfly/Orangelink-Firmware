@@ -229,6 +229,11 @@ void ble_dfu_buttonless_on_ctrl_pt_write(ble_gatts_evt_write_t const * p_evt_wri
     uint32_t err_code;
     ble_dfu_buttonless_rsp_code_t rsp_code = DFU_RSP_OPERATION_FAILED;
 
+    if (p_evt_write == NULL || p_evt_write->len < 1)
+    {
+        return;
+    }
+
     // Start executing the control point write operation
     /*lint -e415 -e416 -save "Out of bounds access"*/
     switch (p_evt_write->data[0])
@@ -246,10 +251,12 @@ void ble_dfu_buttonless_on_ctrl_pt_write(ble_gatts_evt_write_t const * p_evt_wri
             break;
 
         case DFU_OP_SET_ADV_NAME:
-            if(    (p_evt_write->data[1] > NRF_DFU_ADV_NAME_MAX_LENGTH)
-                || (p_evt_write->data[1] == 0))
+            if (    (p_evt_write->len < 2)
+                 || (p_evt_write->data[1] > NRF_DFU_ADV_NAME_MAX_LENGTH)
+                 || (p_evt_write->data[1] == 0)
+                 || (p_evt_write->len < (uint16_t)(2 + p_evt_write->data[1])))
             {
-                // New advertisement name too short or too long.
+                // New advertisement name too short, too long, or truncated.
                 rsp_code = DFU_RSP_ADV_NAME_INVALID;
             }
             else

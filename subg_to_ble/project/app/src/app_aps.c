@@ -20,6 +20,7 @@
 #include "kit_delay.h"
 #include "kit_utils.h"
 #include "app_subg.h"
+#include "ocp.h"
 #include "4b6b.h"
 #include "manchester.h"
 
@@ -36,22 +37,24 @@
 #define SUBG_SW_VER  		"subg_rfspy 2.2"
 
 #define APS_MAX_PARA_LEN				16
-#define SUBG_MAX_PKT_LEN				107// 4bit->6bit:(71*4+71*2)/4=106.5(71-byte long packet),and 433 max unencode len is 80 bytes
+#define SUBG_MAX_PKT_LEN				241// fits 0xDD + rssi + pktCnt + payload <= 244
 
-#define APS_CMD_LOOP_TIME_MS   			10
-#define APS_CMD_QUEUE_SIZE				2// 2 = actually only one
+#define APS_CMD_QUEUE_SIZE				7// 7 = 6 usable (1.5x sw3.3's 4 usable)
 
-#define BLE_RESPONSE_MAX_LEN			150
+#define BLE_RESPONSE_MAX_LEN			244
 
 #define RESPONSE_CODE_RX_TIMEOUT 		0xaa
 #define RESPONSE_CODE_CMD_INTERRUPTED 	0xbb
 #define RESPONSE_CODE_SUCCESS 			0xdd
 #define RESPONSE_CODE_PARAM_ERROR 		0x11
 #define RESPONSE_CODE_UNKNOWN_COMMAND 	0x22
+/* Standard subg_rfspy zero-data error code: used when radio TX did not complete
+ * (MODEREADY/FIFO/PacketSent timeout). Both iOS RileyLinkBLEKit (.zeroData -> invalidResponse)
+ * and AAPS (RFSpyRLResponse.ZeroData) reject it immediately without hanging for timeout or
+ * triggering Omnipod ackUntilQuiet false-ACK (which 0xAA would cause). */
+#define RESPONSE_CODE_ZERO_DATA 		0xcc
 
 #define TAG		"APS"
-
-APP_TIMER_DEF(apsCmdLoopTimer);
 
 typedef enum
 {
@@ -83,7 +86,7 @@ typedef struct
 	eCmdTypes_t	cmd;
 	int8_t 		rssi;
 	uint16_t 	pktLen;
-	uint8_t 	pkt[APS_MAX_PARA_LEN + SUBG_MAX_PKT_LEN];//tow types data:raw data or encoded data
+	uint8_t 	pkt[256];//two types data:raw data or encoded data
 }stApsReqPkt_t;
 
 typedef struct __attribute__((packed)) 
@@ -135,11 +138,18 @@ typedef struct __attribute__((packed))
 
 static stKitFifoStruct_t apsCmdQueue;
 static stApsReqPkt_t apsCmdBuf[APS_CMD_QUEUE_SIZE];
-static uint32_t apsCmdLoopCnt = 0;
-static uint8_t subgFreqReg[3] = {0x12, 0x14, 0x83};
+/* Thread-mode-only scratch buffers (used exclusively inside Aps_Process(); never from ISR). */
+static stApsReqPkt_t s_aps_proc_req;
+/* SoftDevice BLE event context only (SWI2, non-reentrant); keeps 260 B off ISR stack. */
+static stApsReqPkt_t s_aps_put_req;
+static uint8_t s_aps_encode_pkt[256];
+/* CC111x FREQ2/FREQ1/FREQ0 mirror; Aps_Init() derives it from the boot radio mode. */
+static uint8_t subgFreqReg[3];
+static bool freqDirty = false;
 static uint8_t usePktLen = 0;
 static eEncryptType_t encryptType = ENCRYPT_NONE;
-static bool apsLoopStart = false;
+/* Toggled from SoftDevice event context (connect/disconnect), read by thread-mode Aps_Process. */
+static volatile bool apsLoopStart = false;
 
 static bool encrypt_set(eEncryptType_t type) 
 {
@@ -236,12 +246,23 @@ static void send_byte_to_ble(const uint8_t byte)
 
 static void send_bytes_to_ble(const uint8_t *pBytes, int len) 
 {
-	uint8_t sendBytes[BLE_RESPONSE_MAX_LEN] = {0};
+	/* Reuse thread-mode-only s_aps_encode_pkt (256 B >= BLE_RESPONSE_MAX_LEN = 244 B).
+	 * At every call site TX encoding is complete and pBytes never aliases s_aps_encode_pkt. */
+	uint8_t *sendBytes = s_aps_encode_pkt;
 	uint16_t sendLen = 0;
+
+	if (len < 0 || (len + 1) > BLE_RESPONSE_MAX_LEN)
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
 		
 	sendBytes[0] = RESPONSE_CODE_SUCCESS;
-	memcpy(sendBytes + 1, pBytes, len);
-	sendLen = len + 1;
+	if (len > 0)
+	{
+		memcpy(sendBytes + 1, pBytes, (size_t)len);
+	}
+	sendLen = (uint16_t)(len + 1);
 	Ble_IpsNotifyRespCntAndSendData(sendBytes, sendLen);
 }
 
@@ -278,24 +299,80 @@ static bool valid_freq_and_set_mode(uint32_t freq)
 	return false;
 }
 
-static void check_and_set_freq(void) 
+static uint32_t freq_reg_to_hz(void)
 {
 	uint32_t regValue = ((uint32_t)subgFreqReg[0] << 16) + ((uint32_t)subgFreqReg[1] << 8) + ((uint32_t)subgFreqReg[2]);
-	uint32_t freq = (uint32_t)(((uint64_t)regValue * RILEY_LINK_FXOSC) >> 16);
+	return (uint32_t)(((uint64_t)regValue * RILEY_LINK_FXOSC) >> 16);
+}
+
+static bool check_and_set_freq(void)
+{
+	uint32_t freq = freq_reg_to_hz();
+	eSubgMode_t oldMode = Subg_GetMode();
 	
 	if(valid_freq_and_set_mode(freq)) 
 	{
+		freqDirty = false;
+		if (Subg_GetMode() != oldMode)
+		{
+			Subg_CfgRf();
+		}
 		KIT_LOG(TAG, "Set freq to: %dHz.", freq);
 		Subg_SetFreq(freq);
+		return true;
 	} 
 	else 
 	{
 		KIT_LOG(TAG, "Invalid freq: %dHz.", freq);
+		return false;
 	}
+}
+
+static void ensure_freq_applied(void)
+{
+	if (freqDirty)
+	{
+		check_and_set_freq();
+	}
+}
+
+static bool validate_raw_tx_len(uint16_t sendPktLen)
+{
+	bool isOmnipod = (Subg_GetMode() == SUBG_MODE_OMNIPOD);
+
+	switch (encryptType)
+	{
+		case ENCRYPT_MANCHESTER:
+			return isOmnipod ? (sendPktLen <= 126U) : (sendPktLen <= 127U);
+
+		case ENCRYPT_4B6B:
+			return isOmnipod ? (sendPktLen <= 168U) : (sendPktLen <= 169U);
+
+		case ENCRYPT_NONE:
+			return isOmnipod ? (sendPktLen <= 252U) : (sendPktLen <= 254U);
+
+		default:
+			return false;
+	}
+}
+
+static uint16_t read_be16(const uint8_t *p)
+{
+	return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+
+static uint32_t read_be32(const uint8_t *p)
+{
+	return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
 
 static void cmd_set_sw_encoding(const uint8_t *buf, uint16_t len) 
 {
+	if (len < 1)
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
 	if(encrypt_set((eEncryptType_t)buf[0]))
 	{
 		send_byte_to_ble(RESPONSE_CODE_SUCCESS);
@@ -311,31 +388,121 @@ static void cmd_set_mode_reg(void)
 	send_byte_to_ble(RESPONSE_CODE_SUCCESS);
 }
 
-static void cmd_get_pkt(const uint8_t *pBuf) 
+static void sync_freq_reg_to_mode_default(eSubgMode_t mode)
 {
-	uint8_t getPkt[SUBG_MAX_PKT_LEN] = {0};
-	uint8_t getPktLen = 0;
-	eSubgRxStatus_t result;
-	
-	stSubgRespPkt_t subgResp;
-	uint8_t decodePkt[SUBG_MAX_PKT_LEN] = {0};
-	uint16_t decodePktLen = 0;
+	switch (mode)
+	{
+		case SUBG_MODE_OMNIPOD:
+			subgFreqReg[0] = 0x12;
+			subgFreqReg[1] = 0x14;
+			subgFreqReg[2] = 0x83;
+			break;
 
-	stCmdGetPkt_t *p = (stCmdGetPkt_t *)pBuf;
-	Kit_ReverseFourBytes((uint32_t *)&p->listenTimeout);
-	KIT_LOG(TAG, "Listen timeout: %d.", p->listenTimeout);
+		case SUBG_MODE_MINIMED_WWL:
+			subgFreqReg[0] = 0x24;
+			subgFreqReg[1] = 0x2E;
+			subgFreqReg[2] = 0x66;
+			break;
+
+		case SUBG_MODE_MINIMED_NAS:
+		default:
+			subgFreqReg[0] = 0x26;
+			subgFreqReg[1] = 0x30;
+			subgFreqReg[2] = 0x83;
+			break;
+	}
+	freqDirty = false;
+}
+
+static eSubgRxStatus_t listen_and_decode(uint32_t listenTimeout, uint8_t *decodePkt, uint16_t *pDecodeLen)
+{
+	/* Reuse thread-mode-only s_aps_proc_req.pkt (256 B >= SUBG_MAX_PKT_LEN = 241 B);
+	 * both callers finish reading command parameters before calling listen_and_decode(). */
+	uint8_t *getPkt = s_aps_proc_req.pkt;
+	uint8_t getPktLen = 0;
+	uint64_t tStart = Timer_GetCnt();
+	uint64_t lastWdtMs = tStart;
+	uint32_t effectiveTimeout = (listenTimeout > 0) ? listenTimeout : 60000U;
+	uint64_t wdtFeedCeilMs = (uint64_t)effectiveTimeout + WDT_LOOP_FEED_MAX_MS;
+	eSubgRxStatus_t result;
+
+	*pDecodeLen = 0;
+
+	while (1)
+	{
+		uint64_t now = Timer_GetCnt();
+		uint64_t elapsed = now - tStart;
+		if (elapsed >= effectiveTimeout)
+		{
+			return SUBG_RX_TIMEOUT;
+		}
+		if ((now - lastWdtMs) >= 1000ULL && elapsed < wdtFeedCeilMs)
+		{
+			Wdt_FeedMain();
+			lastWdtMs = now;
+		}
+		uint32_t remaining = (uint32_t)(effectiveTimeout - elapsed);
+		uint32_t slice = (remaining > 12000U) ? 12000U : remaining;
+		getPktLen = 0;
+		result = Subg_GetPkt(getPkt, (uint8_t)SUBG_MAX_PKT_LEN, &getPktLen, slice, usePktLen);
+		now = Timer_GetCnt();
+		elapsed = now - tStart;
+		if ((now - lastWdtMs) >= 1000ULL && elapsed < wdtFeedCeilMs)
+		{
+			Wdt_FeedMain();
+			lastWdtMs = now;
+		}
+		if (result == SUBG_RX_TIMEOUT && remaining > 12000U)
+		{
+			continue;
+		}
+		if (result != SUBG_RX_OK)
+		{
+			return result;
+		}
+		if (getPktLen == 0)
+		{
+			continue;
+		}
+		Kit_PrintBytes(TAG, "Rx done:", (const uint8_t*)getPkt, getPktLen);
+		*pDecodeLen = encrypt_decode(getPkt, decodePkt, getPktLen);
+		if (*pDecodeLen == 0)
+		{
+			continue;
+		}
+		if (*pDecodeLen > (uint16_t)(BLE_RESPONSE_MAX_LEN - 3))
+		{
+			*pDecodeLen = (uint16_t)(BLE_RESPONSE_MAX_LEN - 3);
+		}
+		return SUBG_RX_OK;
+	}
+}
+
+static void cmd_get_pkt(const uint8_t *pBuf, uint16_t len) 
+{
+	eSubgRxStatus_t result;
+	stSubgRespPkt_t subgResp;	/* decoded payload is written straight into subgResp.pkt */
+	uint16_t decodePktLen = 0;
+	uint32_t listenTimeout;
+
+	if (len < 5)
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
+
+	ensure_freq_applied();
+	listenTimeout = read_be32(pBuf + 1);
+	KIT_LOG(TAG, "Listen timeout: %d.", listenTimeout);
 	
-	result = Subg_GetPkt(getPkt, &getPktLen, p->listenTimeout, usePktLen);
+	result = listen_and_decode(listenTimeout, subgResp.pkt, &decodePktLen);
 	
 	switch(result)
 	{
 		case SUBG_RX_OK:		
 			subgResp.rssi = convert_rssi_to_cc111x(Subg_GetRssi());
 			subgResp.pktCnt = (uint8_t)(Subg_GetRxPktCnt() & 0xff);
-			Kit_PrintBytes(TAG, "Rx done:", (const uint8_t*)getPkt, getPktLen);
-			decodePktLen = encrypt_decode(getPkt, decodePkt, getPktLen);
-			memcpy(subgResp.pkt, decodePkt, decodePktLen);
-			send_bytes_to_ble((const uint8_t *)&subgResp, 2 + decodePktLen);
+			send_bytes_to_ble((const uint8_t *)&subgResp, 2 + (int)decodePktLen);
 			break;
 			
 		case SUBG_RX_TIMEOUT:
@@ -351,7 +518,7 @@ static void cmd_get_pkt(const uint8_t *pBuf)
 		default:
 			break;
 	}
- }
+}
 
 static void cmd_get_state(void) 
 {
@@ -362,88 +529,168 @@ static void cmd_get_version(void)
 {
 	send_bytes_to_ble((const uint8_t *)SUBG_SW_VER, strlen(SUBG_SW_VER));
 }
+
+static uint8_t tx_status_to_response(eSubgTxStatus_t status)
+{
+	switch (status)
+	{
+		case SUBG_TX_OK:			return RESPONSE_CODE_SUCCESS;
+		case SUBG_TX_INT:			return RESPONSE_CODE_CMD_INTERRUPTED;
+		case SUBG_TX_OVER_BUDGET:	return RESPONSE_CODE_PARAM_ERROR;
+		case SUBG_TX_HW_ERROR:
+		default:					return RESPONSE_CODE_ZERO_DATA;
+	}
+}
  
 static void cmd_send_pkt(const uint8_t *pBuf, uint16_t len) 
 {
 	uint16_t sendPktLen = 0;
-	uint8_t encodePkt[SUBG_MAX_PKT_LEN] = {0};
-	uint8_t encodePktLen = 0;
-	
-	stCmdSendPkt_t *p = (stCmdSendPkt_t *)pBuf;
+	uint16_t encodePktLen = 0;
+	uint8_t repeatCnt;
+	uint16_t repeatIntvl;
+	uint16_t preambleExtend;
+	const uint8_t *pPayload;
 
-	Kit_ReverseTwoBytes((uint16_t *)&p->repeatIntvl);
-	Kit_ReverseTwoBytes((uint16_t *)&p->preambleExtend);
+	if (len < 6)
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
+
+	repeatCnt = pBuf[1];
+	repeatIntvl = read_be16(pBuf + 2);
+	preambleExtend = read_be16(pBuf + 4);
+	pPayload = pBuf + 6;
+	sendPktLen = (uint16_t)(len - 6U);
+	
 	KIT_LOG(TAG, "Len: %d, repeat cnt: %d, repeat intvl: %d, preamble extend: %d.", 
-		len, p->repeatCnt, p->repeatIntvl, p->preambleExtend);
+		len, repeatCnt, repeatIntvl, preambleExtend);
 	
-	sendPktLen = len - (p->sendPkt - (uint8_t *)p);
-	
-	if ((sendPktLen > 0 && p->sendPkt[sendPktLen - 1] == 0) && (Subg_GetMode() != SUBG_MODE_OMNIPOD))
+	ensure_freq_applied();
+
+	if (encryptType == ENCRYPT_NONE && (sendPktLen > 0 && pPayload[sendPktLen - 1] == 0) && (Subg_GetMode() != SUBG_MODE_OMNIPOD))
 	{
 		sendPktLen--;
 		KIT_LOG(TAG, "Last byte is 0, len - 1.");
 	}
 
-	encodePktLen = encrypt_encode(p->sendPkt, encodePkt, sendPktLen);
-	Subg_SendPkt(encodePkt, encodePktLen, p->repeatCnt, p->repeatIntvl, p->preambleExtend);
-	send_byte_to_ble(RESPONSE_CODE_SUCCESS);
+	if (!validate_raw_tx_len(sendPktLen))
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
+
+	memset(s_aps_encode_pkt, 0, sizeof(s_aps_encode_pkt));
+	encodePktLen = encrypt_encode((uint8_t *)pPayload, s_aps_encode_pkt, sendPktLen);
+	if ((Subg_GetMode() == SUBG_MODE_OMNIPOD && (encodePktLen + 3U) > 255U) ||
+		(Subg_GetMode() != SUBG_MODE_OMNIPOD && (encodePktLen + 1U) > 255U) ||
+		!Subg_TxWithinBudget(repeatCnt, repeatIntvl, preambleExtend))
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
+
+	send_byte_to_ble(tx_status_to_response(Subg_SendPkt(s_aps_encode_pkt, encodePktLen, repeatCnt, repeatIntvl, preambleExtend)));
 }
 	
 static void cmd_send_and_listen(const uint8_t *pBuf, uint16_t len) 
 {
 	uint16_t sendPktLen = 0;
-	uint8_t encodePkt[SUBG_MAX_PKT_LEN] = {0};
-	uint8_t encodePktLen = 0;
-	
-	uint8_t getPkt[SUBG_MAX_PKT_LEN] = {0};
-	uint8_t getPktLen = 0;
+	uint16_t encodePktLen = 0;
 	eSubgRxStatus_t result;
-
-	stSubgRespPkt_t subgResp;
-	uint8_t decodePkt[SUBG_MAX_PKT_LEN] = {0};
+	stSubgRespPkt_t subgResp;	/* decoded payload is written straight into subgResp.pkt */
 	uint16_t decodePktLen = 0;
-	
-	stCmdSendAndListen_t *p = (stCmdSendAndListen_t *)pBuf;
-	
-	Kit_ReverseTwoBytes((uint16_t *)&p->repeatIntvl);
-	Kit_ReverseFourBytes((uint32_t *)&p->listenTimeout);
-	Kit_ReverseTwoBytes((uint16_t *)&p->preambleExtend);
-	
-	sendPktLen = len - (p->sendPkt - (uint8_t *)p);
-	
-	KIT_LOG(TAG, "Len: %d, repeat cnt: %d, repeat intvl: %d.", len, p->repeatCnt, p->repeatIntvl);
-	KIT_LOG(TAG, "Listen timeout: %d, retry cnt: %d, preamble extend: %d.", p->listenTimeout, p->retryCnt, p->preambleExtend);
+	uint8_t repeatCnt;
+	uint16_t repeatIntvl;
+	uint32_t listenTimeout;
+	uint8_t retryCnt;
+	uint16_t preambleExtend;
+	const uint8_t *pPayload;
+	eSubgTxStatus_t txStatus;
 
-	if ((sendPktLen > 0 && p->sendPkt[sendPktLen - 1] == 0) && (Subg_GetMode() != SUBG_MODE_OMNIPOD))
+	if (len < 12)
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
+
+	repeatCnt = pBuf[1];
+	repeatIntvl = read_be16(pBuf + 2);
+	listenTimeout = read_be32(pBuf + 5);
+	retryCnt = pBuf[9];
+	preambleExtend = read_be16(pBuf + 10);
+	pPayload = pBuf + 12;
+	sendPktLen = (uint16_t)(len - 12U);
+	
+	KIT_LOG(TAG, "Len: %d, repeat cnt: %d, repeat intvl: %d.", len, repeatCnt, repeatIntvl);
+	KIT_LOG(TAG, "Listen timeout: %d, retry cnt: %d, preamble extend: %d.", listenTimeout, retryCnt, preambleExtend);
+
+	ensure_freq_applied();
+
+	if (encryptType == ENCRYPT_NONE && (sendPktLen > 0 && pPayload[sendPktLen - 1] == 0) && (Subg_GetMode() != SUBG_MODE_OMNIPOD))
 	{
 		sendPktLen--;
 		KIT_LOG(TAG, "Last byte is 0, len - 1.");
 	}
 
-	encodePktLen = encrypt_encode(p->sendPkt, encodePkt, sendPktLen);
-	
-	Kit_PrintBytes(TAG, "Send to subg:", (const uint8_t*)encodePkt, encodePktLen);
-
-	Subg_SendPkt(encodePkt, encodePktLen, p->repeatCnt, p->repeatIntvl, p->preambleExtend);
-	result = Subg_GetPkt(getPkt, &getPktLen, p->listenTimeout, usePktLen);
-
-	while(result == SUBG_RX_TIMEOUT && p->retryCnt > 0)
+	if (!validate_raw_tx_len(sendPktLen))
 	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
+
+	memset(s_aps_encode_pkt, 0, sizeof(s_aps_encode_pkt));
+	encodePktLen = encrypt_encode((uint8_t *)pPayload, s_aps_encode_pkt, sendPktLen);
+	if ((Subg_GetMode() == SUBG_MODE_OMNIPOD && (encodePktLen + 3U) > 255U) ||
+		(Subg_GetMode() != SUBG_MODE_OMNIPOD && (encodePktLen + 1U) > 255U) ||
+		!Subg_TxWithinBudget(repeatCnt, repeatIntvl, preambleExtend))
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
+	
+	Kit_PrintBytes(TAG, "Send to subg:", (const uint8_t*)s_aps_encode_pkt, encodePktLen);
+
+	uint64_t cmdStartMs = Timer_GetCnt();
+	uint64_t lastWdtMs = cmdStartMs;
+	uint64_t effectiveListenMs = (listenTimeout > 0) ? (uint64_t)listenTimeout : 60000ULL;
+	uint64_t cmdWdtCeilMs = ((uint64_t)retryCnt + 1ULL) * effectiveListenMs + WDT_LOOP_FEED_MAX_MS;
+	if (cmdWdtCeilMs > 120000ULL)
+	{
+		cmdWdtCeilMs = 120000ULL;
+	}
+
+	txStatus = Subg_SendPktKeepAwake(s_aps_encode_pkt, encodePktLen, repeatCnt, repeatIntvl, preambleExtend);
+	result = (txStatus == SUBG_TX_OK) ? listen_and_decode(listenTimeout, subgResp.pkt, &decodePktLen) : SUBG_RX_INT;
+
+	while(txStatus == SUBG_TX_OK && result == SUBG_RX_TIMEOUT && retryCnt > 0)
+	{
+		uint64_t now = Timer_GetCnt();
+		if ((now - lastWdtMs) >= 1000ULL && (now - cmdStartMs) < cmdWdtCeilMs)
+		{
+			Wdt_FeedMain();
+			lastWdtMs = now;
+		}
 		KIT_LOG(TAG, "Retry send and listen!", result);
-		Subg_SendPkt(encodePkt, encodePktLen, 0, p->repeatIntvl, p->preambleExtend);
-		result = Subg_GetPkt(getPkt, &getPktLen, p->listenTimeout, usePktLen);
-		p->retryCnt--;
+		txStatus = Subg_SendPktKeepAwake(s_aps_encode_pkt, encodePktLen, 0, repeatIntvl, preambleExtend);
+		result = (txStatus == SUBG_TX_OK) ? listen_and_decode(listenTimeout, subgResp.pkt, &decodePktLen) : SUBG_RX_INT;
+		retryCnt--;
 	}	
+
+	Subg_Sleep();
+
+	if (txStatus != SUBG_TX_OK)
+	{
+		send_byte_to_ble(tx_status_to_response(txStatus));
+		return;
+	}
 
 	switch(result)
 	{
 		case SUBG_RX_OK:		
 			subgResp.rssi = convert_rssi_to_cc111x(Subg_GetRssi());
 			subgResp.pktCnt = (uint8_t)(Subg_GetRxPktCnt() & 0xff);
-			Kit_PrintBytes(TAG, "Rx done:", (const uint8_t*)getPkt, getPktLen);
-			decodePktLen = encrypt_decode(getPkt, decodePkt, getPktLen);
-			memcpy(subgResp.pkt, decodePkt, decodePktLen);
-			send_bytes_to_ble((const uint8_t *)&subgResp, 2 + decodePktLen);
+			send_bytes_to_ble((const uint8_t *)&subgResp, 2 + (int)decodePktLen);
 			break;
 			
 		case SUBG_RX_TIMEOUT:
@@ -463,26 +710,34 @@ static void cmd_send_and_listen(const uint8_t *pBuf, uint16_t len)
  
 static void cmd_update_reg(const uint8_t *pBuf, uint16_t len) 
 {
-	uint8_t addr = pBuf[0];
-	uint8_t value = pBuf[1];
+	uint8_t addr;
+	uint8_t value;
 	
 	// AAPS sends 2 bytes, Loop sends 10
 	if (len < 2) 
 	{
-		//KIT_LOG(TAG, "Upd reg: len = %d, error.", len);
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
 		return;
 	}
+
+	addr = pBuf[0];
+	value = pBuf[1];
 	
 	switch(addr) 
 	{			
 		case 0x02:
 			KIT_LOG(TAG, "Upd reg: set pkt_len: 0x%02x", value);
-			usePktLen = 1;
+			usePktLen = (value > 0) ? 1 : 0;
 			Subg_SetPktLen(value);
 			break;
 
 		case 0x09:
 		case 0x0A:
+			KIT_LOG(TAG, "Upd reg: addr 0x%02X, value 0x%02X.", addr, value);
+			subgFreqReg[addr - 0x09] = value;
+			freqDirty = true;
+			break;
+
 		case 0x0B:
 			KIT_LOG(TAG, "Upd reg: addr 0x%02X, value 0x%02X.", addr, value);
 			subgFreqReg[addr - 0x09] = value;
@@ -490,12 +745,63 @@ static void cmd_update_reg(const uint8_t *pBuf, uint16_t len)
 			break;
 			
 		case 0x0C:
-			if((value == 0x59) && (Subg_GetMode() != SUBG_MODE_MINIMED_WWL))
+		{
+			eSubgMode_t targetMode;
+			uint32_t minHz;
+			uint32_t maxHz;
+			bool matched = true;
+
+			switch (value)
 			{
-				Subg_SetMode(SUBG_MODE_MINIMED_WWL);
-				Subg_CfgRf();
+				case 0x59:
+					targetMode = SUBG_MODE_MINIMED_WWL;
+					minHz = MIN_868_FREQ;
+					maxHz = MAX_868_FREQ;
+					break;
+				case 0x99:
+					targetMode = SUBG_MODE_MINIMED_NAS;
+					minHz = MIN_916_FREQ;
+					maxHz = MAX_916_FREQ;
+					break;
+				case 0xCA:
+					targetMode = SUBG_MODE_OMNIPOD;
+					minHz = MIN_433_FREQ;
+					maxHz = MAX_433_FREQ;
+					break;
+				default:
+					matched = false;
+					break;
+			}
+			if (matched)
+			{
+				/* AAPS writes FREQ0/FREQ1/FREQ2 before MDMCFG4, so FREQ1/FREQ2 may still be
+				 * pending (freqDirty). Preserve a valid in-band frequency the host already sent;
+				 * otherwise sync to the target mode's default frequency. */
+				uint32_t pendingHz = freq_reg_to_hz();
+				bool inBand = (minHz <= pendingHz && pendingHz <= maxHz);
+
+				if (Subg_GetMode() != targetMode)
+				{
+					Subg_SetMode(targetMode);
+					Subg_CfgRf();
+					if (inBand)
+					{
+						Subg_SetFreq(pendingHz);
+						freqDirty = false;
+					}
+					else
+					{
+						sync_freq_reg_to_mode_default(targetMode);
+					}
+				}
+				else if (freqDirty && inBand)
+				{
+					Subg_SetFreq(pendingHz);
+					freqDirty = false;
+				}
 			}
 			break;
+		}
 			
 		default:
 			KIT_LOG(TAG, "Upd reg: addr 0x%02X, ignored!", addr);
@@ -511,15 +817,16 @@ static void cmd_led_mode(void)
 
 static void cmd_read_reg(const uint8_t *pBuf, uint16_t len) 
 {
-	uint8_t addr = pBuf[0];
+	uint8_t addr;
 	uint8_t value = 0;
 	
-	// APS sends 2 bytes, Loop sends 10
 	if (len < 1) 
 	{
-		//KIT_LOG(TAG, "Upd reg: len = %d, error.", len);
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
 		return;
 	}
+
+	addr = pBuf[0];
 
 	switch(addr) 
 	{		  
@@ -538,7 +845,12 @@ static void cmd_read_reg(const uint8_t *pBuf, uint16_t len)
 
 void cmd_set_preamble(const uint8_t *pBuf, uint16_t len) 
 {
-	Subg_SetPreamble((pBuf[0]<<8) | pBuf[1]);
+	if (len < 2)
+	{
+		send_byte_to_ble(RESPONSE_CODE_PARAM_ERROR);
+		return;
+	}
+	Subg_SetPreamble((uint16_t)(((uint16_t)pBuf[0] << 8) | pBuf[1]));
 	send_byte_to_ble(RESPONSE_CODE_SUCCESS);
 }
 
@@ -547,14 +859,22 @@ static void cmd_reset_radio_config(void)
 	Subg_CfgRf();
 	encrypt_set(ENCRYPT_NONE);
 	Subg_SetPreamble(0);
+	usePktLen = 0;
+	Subg_SetPktLen(0);
+	sync_freq_reg_to_mode_default(Subg_GetMode());
 	send_byte_to_ble(RESPONSE_CODE_SUCCESS);
+}
+
+static void cmd_reset(void)
+{
+	cmd_reset_radio_config();
 }
 
 static void cmd_get_statistics(void)
 {
 	stCmdGetStatisticsRespPkt_t statistics;
 
-	statistics.updTime = apsCmdLoopCnt * APS_CMD_LOOP_TIME_MS;
+	statistics.updTime = (uint32_t)Timer_GetCnt();	/* uptime in ms (wraps after ~49.7 days) */
 	Kit_ReverseFourBytes((uint32_t *)&statistics.updTime);
 	statistics.rxOverflowCnt = 0;
 	statistics.rxFifoOverflowCnt = 0;
@@ -569,18 +889,20 @@ static void cmd_get_statistics(void)
 	send_bytes_to_ble((const uint8_t *)(&statistics), sizeof(statistics));
 }
 
-static void aps_cmd_loop(void *pContext) 
+bool Aps_Process(void)
 {
-	stApsReqPkt_t req;
-	
-	apsCmdLoopCnt++;
-	if(!Kit_FifoStructOut(&apsCmdQueue, (void *)&req, 1)) 
+	if(!apsLoopStart)
 	{
-		return;
+		return false;
 	}
-		
+
+	if(!Kit_FifoStructOut(&apsCmdQueue, (void *)&s_aps_proc_req, 1)) 
+	{
+		return false;
+	}
+
 	Subg_ClrIntFlg();
-	switch (req.cmd) 
+	switch (s_aps_proc_req.cmd) 
 	{
 		case CMD_GET_STATE:
 			KIT_LOG(TAG, "CMD_GET_STATE.");
@@ -594,22 +916,27 @@ static void aps_cmd_loop(void *pContext)
 			
 		case CMD_GET_PKT:
 			//KIT_LOG(TAG, "CMD_GET_PKT.");
-			cmd_get_pkt(req.pkt);
+			cmd_get_pkt(s_aps_proc_req.pkt, s_aps_proc_req.pktLen);
 			break;
 			
 		case CMD_SEND_PKT:
 			//KIT_LOG(TAG, "CMD_SEND_PKT.");
-			cmd_send_pkt(req.pkt, req.pktLen);
+			cmd_send_pkt(s_aps_proc_req.pkt, s_aps_proc_req.pktLen);
 			break;
 			
 		case CMD_SEND_AND_LISTEN:
 			KIT_LOG(TAG, "CMD_SEND_AND_LISTEN.");
-			cmd_send_and_listen(req.pkt, req.pktLen);
+			cmd_send_and_listen(s_aps_proc_req.pkt, s_aps_proc_req.pktLen);
 			break;
 			
 		case CMD_UPDATE_REG:
 			//KIT_LOG(TAG, "CMD_UPDATE_REG.");
-			cmd_update_reg(req.pkt, req.pktLen);
+			cmd_update_reg(s_aps_proc_req.pkt, s_aps_proc_req.pktLen);
+			break;
+
+		case CMD_RESET:
+			KIT_LOG(TAG, "CMD_RESET.");
+			cmd_reset();
 			break;
 			
 		case CMD_LED:
@@ -619,7 +946,7 @@ static void aps_cmd_loop(void *pContext)
 			
 		case CMD_READ_REG:
 			KIT_LOG(TAG, "CMD_READ_REG.");
-			cmd_read_reg(req.pkt, req.pktLen);
+			cmd_read_reg(s_aps_proc_req.pkt, s_aps_proc_req.pktLen);
 			break;
 			
 		case CMD_SET_MODE_REG:
@@ -629,12 +956,12 @@ static void aps_cmd_loop(void *pContext)
 			
 		case CMD_SET_SW_ENCODING:
 			KIT_LOG(TAG, "CMD_SET_SW_ENCODING.");
-			cmd_set_sw_encoding(req.pkt, req.pktLen);
+			cmd_set_sw_encoding(s_aps_proc_req.pkt, s_aps_proc_req.pktLen);
 			break;
 			
 		case CMD_SET_PREAMBLE:
 			KIT_LOG(TAG, "CMD_SET_PREAMBLE.");
-			cmd_set_preamble(req.pkt, req.pktLen);
+			cmd_set_preamble(s_aps_proc_req.pkt, s_aps_proc_req.pktLen);
 			break;
 			
 		case CMD_RESET_RADIO_CFG:
@@ -648,54 +975,54 @@ static void aps_cmd_loop(void *pContext)
 			break;
 
 		default:
-			KIT_LOG(TAG, "Unkown cmd 0x%02x.", req.cmd);
+			KIT_LOG(TAG, "Unkown cmd 0x%02x.", s_aps_proc_req.cmd);
+			send_byte_to_ble(RESPONSE_CODE_UNKNOWN_COMMAND);
 			break;
 	}
+	return true;
 }
 
 void Aps_PutCmd(const uint8_t *pBuf, uint16_t len, int8_t rssi) 
 {
-	if (len == 0) 
+	if (pBuf == NULL || len < 2) 
 	{
-		//KIT_LOG(TAG, "Put cmd: len = 0, return!");
+		//KIT_LOG(TAG, "Put cmd: len = %d, return!", len);
 		return;
 	}
 	
-	if (pBuf[0] != len - 1 || len == 1) 
+	if (pBuf[0] != len - 1 || (uint16_t)(len - 2U) > sizeof(((stApsReqPkt_t *)0)->pkt)) 
 	{
 		//KIT_LOG(TAG, "Put cmd: len = %d, byte0 = 0x%02X, return!", len, pBuf[0]);
 		return;
 	}
 	
 	eCmdTypes_t cmd = (eCmdTypes_t)pBuf[1];
-	if (cmd == CMD_UPDATE_REG) 
-	{
-		KIT_LOG(TAG, "Put CMD_UPDATE_REG, do it now!");
-		cmd_update_reg(pBuf + 2, len - 2);
-		return;
-	}
 	
-	stApsReqPkt_t req = 
-	{
-		.cmd = cmd,
-		.pktLen = len - 2,
-		.rssi = rssi,
-	};
-	memcpy(req.pkt, pBuf + 2, req.pktLen);
+	s_aps_put_req.cmd = cmd;
+	s_aps_put_req.pktLen = (uint16_t)(len - 2U);
+	s_aps_put_req.rssi = rssi;
+	memcpy(s_aps_put_req.pkt, pBuf + 2, s_aps_put_req.pktLen);
 	
-	if(!Kit_FifoStructIn(&apsCmdQueue, (void*)&req, 1)) 
+	if(!Kit_FifoStructIn(&apsCmdQueue, (void*)&s_aps_put_req, 1)) 
 	{
 		KIT_LOG(TAG, "Cannot queue cmd 0x%02x.", cmd);
 		return;
 	}
 	
+	/* The SoftDevice event that delivered this command also wakes the main loop
+	 * (sd_app_evt_wait returns on any pending application interrupt). */
 	Subg_SetIntFlg();	
+}
+
+void Aps_ClearQueue(void)
+{
+	Kit_FifoStructClear(&apsCmdQueue);
 }
 
 void Aps_Init(void)
 {
 	Kit_FifoStructCreate(&apsCmdQueue, (void*)apsCmdBuf, sizeof(apsCmdBuf), sizeof(stApsReqPkt_t));
-	app_timer_create(&apsCmdLoopTimer, APP_TIMER_MODE_REPEATED, aps_cmd_loop);
+	sync_freq_reg_to_mode_default(Subg_GetMode());
 	KIT_LOG(TAG, "Init OK!");
 }
 
@@ -704,17 +1031,17 @@ void Aps_StartLoop(void)
 	if(!apsLoopStart)
 	{
 		apsLoopStart = true;
-		app_timer_start(apsCmdLoopTimer, APP_TIMER_TICKS(APS_CMD_LOOP_TIME_MS), NULL);
 		KIT_LOG(TAG, "Loop start!");
 	}
 }
 
 void Aps_StopLoop(void)
 {
+	Subg_SetIntFlg();
+	Aps_ClearQueue();
 	if(apsLoopStart)
 	{
 		apsLoopStart = false;
-		app_timer_stop(apsCmdLoopTimer);
 		KIT_LOG(TAG, "Loop stop!");
 	}
 }

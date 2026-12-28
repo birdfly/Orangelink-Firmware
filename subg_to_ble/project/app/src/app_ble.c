@@ -24,6 +24,7 @@
 #include "nrf_sdh.h"
 #include "nrf_sdh_ble.h"
 #include "nrf_sdh_soc.h"
+#include "nrf_soc.h"
 #include "ble_dfu.h"
 #include "ble_srv_common.h"
 #include "ble_advdata.h"
@@ -44,6 +45,7 @@
 #include "app_indication.h"
 #include "app_config.h"
 #include "boards.h"
+#include "app_util_platform.h"
 
 #define BLE_CONN_CFG_TAG        			1                            /**< Tag that refers to the BLE stack configuration set with @ref sd_ble_cfg_set. The default tag is @ref BLE_CONN_CFG_TAG_DEFAULT. */
 #define BLE_EVT_OBSERVER_PRIO   			3                            /**< BLE observer priority of the application. There is no need to modify this value. */
@@ -53,7 +55,7 @@
 #define BLE_ADV_INTERVAL                	480                                         /**< The advertising interval (in units of 0.625 ms. This value corresponds to 187.5 ms). */
 #define BLE_ADV_DURATION                	0                                        	/**< The advertising duration (180 seconds) in units of 10 milliseconds. */
 
-#define BLE_MIN_CONN_INTERVAL               MSEC_TO_UNITS(50, UNIT_1_25_MS)//80ms            /**< Minimum acceptable connection interval (0.1 seconds). */
+#define BLE_MIN_CONN_INTERVAL               MSEC_TO_UNITS(30, UNIT_1_25_MS)             /**< Minimum acceptable connection interval (30 ms, Android/iOS compatible). */
 #define BLE_MAX_CONN_INTERVAL               MSEC_TO_UNITS(100, UNIT_1_25_MS)//100ms           /**< Maximum acceptable connection interval (0.2 second). */
 #define BLE_SLAVE_LATENCY                   0                                           /**< Slave latency. */
 #define BLE_CONN_SUP_TIMEOUT                MSEC_TO_UNITS(5000, UNIT_10_MS)             /**< Connection supervisory timeout (4 seconds). */
@@ -61,7 +63,7 @@
 #define BLE_NEXT_CONN_PARAMS_UPDATE_DELAY   APP_TIMER_TICKS(30000)                      /**< Time between each call to sd_ble_gap_conn_param_update after the first call (30 seconds). */
 #define BLE_MAX_CONN_PARAMS_UPDATE_COUNT    3                                           /**< Number of attempts before giving up the connection parameter negotiation. */
 
-#define BLE_BATT_UPDATE_INTERVAL     		APP_TIMER_TICKS(10000)                   	/**< Battery level measurement interval (ticks). */
+#define BLE_BATT_UPDATE_INTERVAL     		APP_TIMER_TICKS(60000)                   	/**< Battery level notification interval (60 s, aligned with 180 s SAADC). */
 #define BLE_TX_POWER_LEVEL                  (4)                                   		/**< TX Power Level value. This will be set both in the TX Power service, in the advertising data, and also used to set the radio transmit power. */
 
 #define TAG 								"BLE"
@@ -72,6 +74,7 @@ BLE_NUS_DEF(m_nus, NRF_SDH_BLE_TOTAL_LINK_COUNT);                               
 BLE_IPS_DEF(m_ips, NRF_SDH_BLE_TOTAL_LINK_COUNT);		/**< BLE IPS service instance. */
 NRF_BLE_GATT_DEF(m_gatt);							/**< GATT module instance. */
 NRF_BLE_QWR_DEF(m_qwr);                             	/**< Context for the Queued Write module.*/
+__ALIGN(4) static uint8_t m_qwr_buf[384];
 BLE_ADVERTISING_DEF(m_advertising);				/**< Advertising module instance. */
 BLE_BAS_DEF(m_bas);									/**< Structure used to identify the battery service. */
 APP_TIMER_DEF(m_battery_timer_id);                    /**< Battery timer. */
@@ -83,7 +86,21 @@ static ble_uuid_t m_adv_uuids[] =                           /**< Universally uni
 };
 
 static bool bleNameChangeFlg = false;
-static eBleState_t bleState = BLE_STATE_ADV;
+/* Written in SoftDevice event context, polled by thread-mode RF loops. */
+static volatile eBleState_t bleState = BLE_STATE_ADV;
+/* Ignore transient disconnect-race errors on runtime BLE calls so a peer disconnect
+ * mid-procedure never triggers an unnecessary system reset. */
+static void check_ble_runtime_err(ret_code_t err_code)
+{
+    if (err_code == NRF_SUCCESS ||
+        err_code == NRF_ERROR_INVALID_STATE ||
+        err_code == BLE_ERROR_INVALID_CONN_HANDLE ||
+        err_code == NRF_ERROR_BUSY)
+    {
+        return;
+    }
+    APP_ERROR_CHECK(err_code);
+}
 
 /**@brief Function for assert macro callback.
  *
@@ -106,7 +123,7 @@ void assert_nrf_callback(uint16_t line_num, const uint8_t * p_file_name)
 static void tx_power_set(int8_t power)
 {
     ret_code_t err = sd_ble_gap_tx_power_set(BLE_GAP_TX_POWER_ROLE_CONN, m_conn_handle, power);
-    APP_ERROR_CHECK(err);
+    check_ble_runtime_err(err);
 }
 
 /**@brief Function for performing battery measurement and updating the Battery Level characteristic
@@ -164,6 +181,7 @@ static void ble_dfu_evt_handler(ble_dfu_buttonless_evt_type_t event)
     {
         case BLE_DFU_EVT_BOOTLOADER_ENTER_PREPARE:
         {
+            OtaBootGuard_Disarm();
             //KIT_LOG(TAG, "Device is preparing to enter bootloader mode.");
 			/*
             // Prevent device from advertising on disconnect.
@@ -215,7 +233,15 @@ static void ble_dfu_evt_handler(ble_dfu_buttonless_evt_type_t event)
  */
 static void nrf_qwr_error_handler(uint32_t nrf_error)
 {
-    APP_ERROR_HANDLER(nrf_error);
+    check_ble_runtime_err(nrf_error);
+}
+
+/**@brief Queued Write events: IPS Data Long Writes are validated, reassembled and forwarded
+ *        through the same BLE_IPS_EVT_DATA_RX path as a single Write Request.
+ */
+static uint16_t nrf_qwr_evt_handler(nrf_ble_qwr_t * p_qwr, nrf_ble_qwr_evt_t * p_evt)
+{
+    return ble_ips_on_qwr_evt(&m_ips, p_qwr, p_evt);
 }
 
 /**@brief Function for handling the data from the Nordic UART Service.
@@ -231,17 +257,27 @@ static void nus_data_handler(ble_nus_evt_t * p_evt)
 	switch(p_evt->type )
 	{
 		case BLE_NUS_EVT_RX_DATA:	
+			if (p_evt->params.rx_data.p_data == NULL || p_evt->params.rx_data.length < 1)
+			{
+				break;
+			}
 			KIT_LOG(TAG, "Nus cmd header: 0x%2x!", p_evt->params.rx_data.p_data[0]);
 			KIT_LOG(TAG, "Nus cmd len: %d", p_evt->params.rx_data.length);
-			KIT_LOG(TAG, "Nus cmd 1: 0x%2x!", p_evt->params.rx_data.p_data[1]);
-			//KIT_LOG(TAG, "Nus cmd 2: 0x%2x!", p_evt->params.rx_data.p_data[2]);
+			if (p_evt->params.rx_data.length >= 2)
+			{
+				KIT_LOG(TAG, "Nus cmd 1: 0x%2x!", p_evt->params.rx_data.p_data[1]);
+			}
 			if(p_evt->params.rx_data.p_data[0] == FCT_REQ_SATRT_TEST)
 			{
+				Cfg_TriggerStatusPush();
 				Fct_StartLoop();
 			}
 			else if(p_evt->params.rx_data.p_data[0] == FCT_REQ_HEADER)
 			{
-		 		Fct_PutReq(&p_evt->params.rx_data.p_data[1], p_evt->params.rx_data.length - 1);
+				if (p_evt->params.rx_data.length >= 2)
+				{
+					Fct_PutReq(&p_evt->params.rx_data.p_data[1], p_evt->params.rx_data.length - 1);
+				}
 			}
 			else if(p_evt->params.rx_data.p_data[0] == FCT_REQ_STOP_TEST)
 			{
@@ -249,10 +285,17 @@ static void nus_data_handler(ble_nus_evt_t * p_evt)
 			}
 			else if(p_evt->params.rx_data.p_data[0] == CFG_REQ_HEADER)
 			{
-				Cfg_PutReq(&p_evt->params.rx_data.p_data[1], p_evt->params.rx_data.length - 1);
+				if (p_evt->params.rx_data.length >= 2)
+				{
+					Cfg_PutReq(&p_evt->params.rx_data.p_data[1], p_evt->params.rx_data.length - 1);
+				}
 			}				
 		  	break;
 		  
+		case BLE_NUS_EVT_COMM_STARTED:
+			Cfg_TriggerStatusPush();
+			break;
+
 		case BLE_NUS_EVT_TX_RDY: 
 			break;
 			
@@ -263,15 +306,11 @@ static void nus_data_handler(ble_nus_evt_t * p_evt)
 
 static void ips_data_handler(ble_ips_evt_t * p_evt)
 {
-	int8_t rssi;
-    uint8_t ch_index;
-
     switch (p_evt->type)
     {
         case BLE_IPS_EVT_DATA_RX:			
-			sd_ble_gap_rssi_get(m_conn_handle, &rssi, &ch_index);
 			Kit_PrintBytes(TAG, "Data access, write:", (const uint8_t*)p_evt->params.rx_data.p_data, p_evt->params.rx_data.length);
-			Aps_PutCmd(p_evt->params.rx_data.p_data, p_evt->params.rx_data.length, (int)rssi);
+			Aps_PutCmd(p_evt->params.rx_data.p_data, p_evt->params.rx_data.length, 0);
             break;
 
         case BLE_IPS_EVT_CUS_NAME_RX:
@@ -307,13 +346,10 @@ static void ips_data_handler(ble_ips_evt_t * p_evt)
  */
 static void on_conn_params_evt(ble_conn_params_evt_t * p_evt)
 {
-    uint32_t err_code = NRF_SUCCESS;
-
     if (p_evt->evt_type == BLE_CONN_PARAMS_EVT_FAILED)
     {
-		//KIT_LOG(TAG, "Connect params evt failed!");
-        err_code = sd_ble_gap_disconnect(m_conn_handle, BLE_HCI_CONN_INTERVAL_UNACCEPTABLE);
-        APP_ERROR_CHECK(err_code);
+        /* Never forcibly drop an insulin-pump relay link when the phone rejects PPCP. */
+        KIT_LOG(TAG, "Conn params update rejected, keeping link.");
     }
 }
 
@@ -323,7 +359,11 @@ static void on_conn_params_evt(ble_conn_params_evt_t * p_evt)
  */
 static void conn_params_error_handler(uint32_t nrf_error)
 {
-    APP_ERROR_HANDLER(nrf_error);
+    if (nrf_error == NRF_ERROR_RESOURCES)
+    {
+        return;
+    }
+    check_ble_runtime_err(nrf_error);
 }
 
 /**@brief Function for initializing the Connection Parameters module.
@@ -379,7 +419,7 @@ static void advertising_init(void)
 
     memset(&init, 0, sizeof(init));
 
-    init.advdata.name_type               = BLE_ADVDATA_FULL_NAME;
+    init.advdata.name_type               = BLE_ADVDATA_NO_NAME;
     init.advdata.include_appearance      = false;
     init.advdata.flags                   = BLE_GAP_ADV_FLAGS_LE_ONLY_GENERAL_DISC_MODE;
     init.advdata.uuids_complete.uuid_cnt = sizeof(m_adv_uuids) / sizeof(m_adv_uuids[0]);
@@ -397,6 +437,10 @@ static void advertising_init(void)
     APP_ERROR_CHECK(err_code);
 
     ble_advertising_conn_cfg_tag_set(&m_advertising, BLE_CONN_CFG_TAG);
+
+    /* Match advertising TX power to the +4 dBm connected link budget for edge-of-range reconnect. */
+    err_code = sd_ble_gap_tx_power_set(BLE_GAP_TX_POWER_ROLE_ADV, m_advertising.adv_handle, BLE_TX_POWER_LEVEL);
+    check_ble_runtime_err(err_code);
 }
 
 /**@brief Function for starting advertising.
@@ -424,11 +468,16 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
     {
         case BLE_GAP_EVT_DISCONNECTED:
             KIT_LOG(TAG, "Disconnected!");
-			sd_ble_gap_rssi_stop(m_conn_handle);
             m_conn_handle = BLE_CONN_HANDLE_INVALID;
+			bleState = BLE_STATE_ADV;
+			app_timer_stop(m_battery_timer_id);
+			Subg_SetIntFlg();
 			Fct_StopLoop();
 			Aps_StopLoop();
 			Cfg_StopLoop();
+			Fct_ClearQueue();
+			Aps_ClearQueue();
+			Cfg_ClearQueue();
 			if(bleNameChangeFlg)
 			{
 				sd_ble_gap_adv_stop(m_advertising.adv_handle);
@@ -443,7 +492,6 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
 			{
 				Idc_SetType(INDICATE_DISCONNECTED);
 			}
-			bleState = BLE_STATE_ADV;
             break;
 
         case BLE_GAP_EVT_CONNECTED:
@@ -452,7 +500,6 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
             err_code = nrf_ble_qwr_conn_handle_assign(&m_qwr, m_conn_handle);
             APP_ERROR_CHECK(err_code);
 			tx_power_set(BLE_TX_POWER_LEVEL);
-            sd_ble_gap_rssi_start(m_conn_handle, BLE_GAP_RSSI_THRESHOLD_INVALID, 0);
 			err_code = app_timer_start(m_battery_timer_id, BLE_BATT_UPDATE_INTERVAL, NULL);
 			APP_ERROR_CHECK(err_code);
 			battery_level_update_handle(NULL);
@@ -475,7 +522,7 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
                 .tx_phys = BLE_GAP_PHY_AUTO,
             };
             err_code = sd_ble_gap_phy_update(p_ble_evt->evt.gap_evt.conn_handle, &phys);
-            APP_ERROR_CHECK(err_code);
+            check_ble_runtime_err(err_code);
             break;
         }
 
@@ -483,14 +530,14 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
             // Pairing not supported
             //KIT_LOG(TAG, "Pairing not supported.");
             err_code = sd_ble_gap_sec_params_reply(m_conn_handle, BLE_GAP_SEC_STATUS_PAIRING_NOT_SUPP, NULL, NULL);
-            APP_ERROR_CHECK(err_code);
+            check_ble_runtime_err(err_code);
             break;
 
         case BLE_GATTS_EVT_SYS_ATTR_MISSING:
             // No system attributes have been stored.
             //KIT_LOG(TAG, "No system attributes have been stored.");
             err_code = sd_ble_gatts_sys_attr_set(m_conn_handle, NULL, 0, 0);
-            APP_ERROR_CHECK(err_code);
+            check_ble_runtime_err(err_code);
             break;
 
         case BLE_GATTC_EVT_TIMEOUT:
@@ -498,7 +545,7 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
             //KIT_LOG(TAG, "GATT Client Timeout.");
             err_code = sd_ble_gap_disconnect(p_ble_evt->evt.gattc_evt.conn_handle,
                                              BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
-            APP_ERROR_CHECK(err_code);
+            check_ble_runtime_err(err_code);
             break;
 
         case BLE_GATTS_EVT_TIMEOUT:
@@ -506,7 +553,7 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
             //KIT_LOG(TAG, "GATT Server Timeout.");
             err_code = sd_ble_gap_disconnect(p_ble_evt->evt.gatts_evt.conn_handle,
                                              BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
-            APP_ERROR_CHECK(err_code);
+            check_ble_runtime_err(err_code);
             break;
 
         default:
@@ -580,6 +627,9 @@ static void ble_stack_init(void)
     err_code = nrf_sdh_ble_enable(&ram_start);
     APP_ERROR_CHECK(err_code);
 
+    /* Ensure DC/DC regulator remains enabled via SoftDevice SVC after stack enable. */
+    check_ble_runtime_err(sd_power_dcdc_mode_set(NRF_POWER_DCDC_ENABLE));
+
     // Register a handler for BLE events.
     NRF_SDH_BLE_OBSERVER(m_ble_observer, BLE_EVT_OBSERVER_PRIO, ble_evt_handler, NULL);
     NRF_SDH_SOC_OBSERVER(m_soc_observer, BLE_SOC_OBSERVER_PRIO, soc_evt_handler, NULL);
@@ -597,17 +647,23 @@ static void services_init(void)
     ble_dfu_buttonless_init_t dfus_init = {0};
 
     // Initialize Queued Write Module.
-    qwr_init.error_handler = nrf_qwr_error_handler;
+    qwr_init.mem_buffer.p_mem = m_qwr_buf;
+    qwr_init.mem_buffer.len   = sizeof(m_qwr_buf);
+    qwr_init.callback         = nrf_qwr_evt_handler;
+    qwr_init.error_handler    = nrf_qwr_error_handler;
     err_code = nrf_ble_qwr_init(&m_qwr, &qwr_init);
     APP_ERROR_CHECK(err_code);
     
     // Initialize Battery Service.
     memset(&bas_init, 0, sizeof(bas_init));
     // Here the sec level for the Battery Service can be changed/increased.
-    bas_init.bl_rd_sec        = SEC_OPEN;
+    bas_init.support_notification = true;
+    bas_init.bl_rd_sec            = SEC_OPEN;
+    bas_init.bl_cccd_wr_sec       = SEC_OPEN;
+    bas_init.bl_report_rd_sec     = SEC_OPEN;
     bas_init.evt_handler          = NULL;
     bas_init.p_report_ref         = NULL;
-    bas_init.initial_batt_level   = 80;
+    bas_init.initial_batt_level   = Batt_GetLevel();
     err_code = ble_bas_init(&m_bas, &bas_init);
     APP_ERROR_CHECK(err_code);
 
@@ -615,6 +671,11 @@ static void services_init(void)
     memset(&ips_init, 0, sizeof(ips_init));
     ips_init.data_handler = ips_data_handler;
     err_code = ble_ips_init(&m_ips, &ips_init, Cfg_GetAdvName(), Cfg_GetAdvNameLen());
+    APP_ERROR_CHECK(err_code);
+
+    err_code = nrf_ble_qwr_attr_register(&m_qwr, m_ips.data_char_handles.value_handle);
+    APP_ERROR_CHECK(err_code);
+    err_code = nrf_ble_qwr_attr_register(&m_qwr, m_ips.cus_name_char_handles.value_handle);
     APP_ERROR_CHECK(err_code);
 	
 	//init dfu must after init IPS, because advertise need to adverting IPS vendor uuid
@@ -650,11 +711,12 @@ void Ble_Init(void)
 	KIT_LOG(TAG, "Init OK!");
 }
 
-void Ble_NusSendData(uint8_t *data, uint8_t len) 
+void Ble_NusSendData(uint8_t *data, uint16_t len) 
 {
 	uint32_t err_code = NRF_SUCCESS;
+	uint16_t sendLen = len;
 	
-	err_code = ble_nus_data_send(&m_nus, data, (uint16_t *)(&len), m_conn_handle);
+	err_code = ble_nus_data_send(&m_nus, data, &sendLen, m_conn_handle);
 	
 	if(err_code != NRF_SUCCESS)
 	{
@@ -682,5 +744,12 @@ eBleState_t Ble_GetState(void)
 {
 	return bleState;
 }
+
+bool Ble_Process(void)
+{
+	return ble_ips_process(&m_ips);
+}
+
+
 
 

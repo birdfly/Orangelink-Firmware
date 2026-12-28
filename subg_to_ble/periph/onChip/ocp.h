@@ -16,24 +16,32 @@
 #ifndef __OCP_H__
 #define __OCP_H__
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 void Flash_Read(void* pDest, const uint32_t srcAddr, uint32_t len);
-void Flash_Write(uint32_t pageAddr, void const * pData, uint32_t len);
+/* Erase one page, then write. Returns true only if both operations completed successfully.
+ * Never writes after a failed or timed-out erase. On false after a timeout the SoftDevice may
+ * still own pData: callers must pass static (never stack) source buffers. */
+bool Flash_Write(uint32_t pageAddr, void const * pData, uint32_t len);
 void Flash_Init(void);
 void wdt_feed(void *pContext);
+void Wdt_FeedMain(void);
 void Wdt_Init(void);
 void Pwr_MgmtInit(void);
 void Pwr_MgmtIdle(void);
 void Pwr_ResetReason(void);
 void Log_Init(void);
 void Timer_Init(void);
-uint32_t Timer_GetCnt(void);
+uint64_t Timer_GetCnt(void);
 void Rtc_Init(void);
 void Dcdc_Enable(void);
+void OtaBootGuard_EarlyCheck(void);
+void OtaBootGuard_MarkHealthy(void);
+void OtaBootGuard_Disarm(void);
 
 #ifdef __cplusplus
 }

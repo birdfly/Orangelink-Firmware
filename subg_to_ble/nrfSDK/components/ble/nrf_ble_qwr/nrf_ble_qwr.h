@@ -132,6 +132,7 @@ typedef struct nrf_ble_qwr_t
     uint8_t                   nb_registered_attr;                         //!< Number of registered attributes.
     uint16_t                  written_attr_handles[NRF_BLE_QWR_MAX_ATTR]; //!< List of attribute handles that have been written to during the current prepare write or execute write operation.
     uint8_t                   nb_written_handles;                         //!< Number of attributes that have been written to during the current prepare write or execute write operation.
+    bool                      is_noauth_session_armed;                    //!< True between our user_mem_reply and the EXEC/CANCEL/RELEASE/DISCONNECT that ends a queued write without write authorization (BUF_NOAUTH).
     ble_user_mem_block_t      mem_buffer;                                 //!< Memory buffer that is provided to the SoftDevice on an ON_USER_MEM_REQUEST event.
     nrf_ble_qwr_evt_handler_t callback;                                   //!< Event handler function that is called for events concerning the handles of all registered attributes.
 #endif
@@ -219,6 +220,13 @@ ret_code_t nrf_ble_qwr_attr_register(nrf_ble_qwr_t * p_qwr, uint16_t attr_handle
  * @details Call this function after receiving an @ref NRF_BLE_QWR_EVT_AUTH_REQUEST
  * event to retrieve a linear copy of the data that was received for the given attribute.
  *
+ * @note Registered attributes without write authorization (wr_auth = 0) use the SoftDevice
+ *       BUF_NOAUTH queued write flow: no RW_AUTHORIZE_REQUEST is raised, the SoftDevice only
+ *       reports BLE_GATTS_EVT_WRITE with op EXEC_WRITE_REQ_NOW/CANCEL. The module then raises
+ *       NRF_BLE_QWR_EVT_AUTH_REQUEST (validation only; the returned status cannot be sent to the
+ *       peer) followed by NRF_BLE_QWR_EVT_EXECUTE_WRITE for each registered handle present in
+ *       the user memory block.
+ *
  * @param[in]     p_qwr       Queued Writes structure.
  * @param[in]     attr_handle Handle of the attribute.
  * @param[out]    p_mem       Pointer to the application buffer where the received data will be copied.
@@ -227,6 +235,7 @@ ret_code_t nrf_ble_qwr_attr_register(nrf_ble_qwr_t * p_qwr, uint16_t attr_handle
  *
  * @retval NRF_SUCCESS             If the data was retrieved and stored successfully.
  * @retval NRF_ERROR_NO_MEM        If the provided buffer was smaller than the received data.
+ * @retval NRF_ERROR_INVALID_LENGTH If an entry in the user memory block runs past its end.
  * @retval NRF_ERROR_NULL          If any of the given pointers is NULL.
  * @retval NRF_ERROR_INVALID_STATE If the given context has not been initialized.
  */

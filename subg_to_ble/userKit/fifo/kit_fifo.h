@@ -47,6 +47,7 @@ uint32_t Kit_FifoStructCreate(stKitFifoStruct_t *pFifoS, void *pBuf, uint32_t bu
 uint32_t Kit_FifoStructIn(stKitFifoStruct_t *pFifoS, void *pData, uint32_t blockCnt);
 uint32_t Kit_FifoStructOut(stKitFifoStruct_t *pFifoS, void *pData, uint32_t blockCnt);
 uint32_t Kit_FifoStructCntGet(stKitFifoStruct_t *pFifoS);
+void Kit_FifoStructClear(stKitFifoStruct_t *pFifoS);
 
 #ifdef __cplusplus
 }

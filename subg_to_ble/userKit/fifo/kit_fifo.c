@@ -17,6 +17,15 @@
 
 #include "kit_fifo.h"
 #include "kit_assert.h"
+#include "app_util_platform.h"
+
+#ifndef __DMB
+#if defined(__ARMCC_VERSION) && (__ARMCC_VERSION < 6000000)
+#define __DMB() __dmb(0xF)
+#else
+#define __DMB() __asm__ volatile("dmb" ::: "memory")
+#endif
+#endif
 
 uint32_t Kit_FifoCreate(stKitFifo_t *pFifo, uint8_t *pBuf, uint32_t bufSize)
 {
@@ -58,6 +67,7 @@ uint32_t Kit_FifoIn(stKitFifo_t *pFifo, uint8_t *pData, uint32_t len)
         }
         
         *pFifo->pTail = *pData++;
+        __DMB();
         pFifo->pTail = pTail;
     }
     
@@ -133,6 +143,7 @@ uint32_t Kit_FifoStructIn(stKitFifoStruct_t *pFifoS, void *pData, uint32_t block
     KIT_ASSERT(pFifoS->pBuf);
     KIT_ASSERT(pData);
 
+    CRITICAL_REGION_ENTER();
     mdwTail = pFifoS->tail;
     for(i = 0; i < blockCnt; i++)
     {
@@ -150,8 +161,10 @@ uint32_t Kit_FifoStructIn(stKitFifoStruct_t *pFifoS, void *pData, uint32_t block
 
         pData = (uint8_t *)pData + pFifoS->elemSize;
 
+        __DMB();
         pFifoS->tail = mdwTail;
     }
+    CRITICAL_REGION_EXIT();
     
     return i;
 }
@@ -164,6 +177,7 @@ uint32_t Kit_FifoStructOut(stKitFifoStruct_t *pFifoS, void *pData, uint32_t bloc
     KIT_ASSERT(pFifoS->pBuf);
     KIT_ASSERT(pData);
 
+    CRITICAL_REGION_ENTER();
     while((pFifoS->front != pFifoS->tail) && (i < pFifoS->sumCnt) && (i < blockCnt))
     {
         memcpy(pData, (uint8_t *)pFifoS->pBuf + pFifoS->front * pFifoS->elemSize, pFifoS->elemSize);
@@ -177,6 +191,8 @@ uint32_t Kit_FifoStructOut(stKitFifoStruct_t *pFifoS, void *pData, uint32_t bloc
             pFifoS->front = 0;
         }
     }
+    __DMB();
+    CRITICAL_REGION_EXIT();
 
     return i;
 }
@@ -200,5 +216,16 @@ uint32_t Kit_FifoStructCntGet(stKitFifoStruct_t *pFifoS)
     }
 
     return i;
+}
+
+void Kit_FifoStructClear(stKitFifoStruct_t *pFifoS)
+{
+    KIT_ASSERT(pFifoS);
+
+    CRITICAL_REGION_ENTER();
+    pFifoS->front = 0;
+    pFifoS->tail = 0;
+    __DMB();
+    CRITICAL_REGION_EXIT();
 }
 

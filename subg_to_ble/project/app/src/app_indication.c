@@ -48,7 +48,8 @@ static uint8_t indicationPriority[] =
 	2,	//INDICATE_LOW_POWER
 	3,	//INDICATE_NONE_SN
 	4,	//INDICATE_FAC_TEST_START
-	4	//INDICATE_FAC_TEST_STOP
+	4,	//INDICATE_FAC_TEST_STOP
+	4	//INDICATE_FAC_TEST_STOP_SILENT
 };
 
 static void state_check_handle(void * pContext)
@@ -59,6 +60,7 @@ static void state_check_handle(void * pContext)
 	}
 	else
 	{
+		Idc_ClearLowPower();
 		if(Ble_GetState() == BLE_STATE_ADV)
 		{
 			Idc_SetType(INDICATE_ADV);
@@ -87,20 +89,26 @@ void Idc_Init(void)
 	#if defined(BOARD_XH_5102)
 	Buzzer_Init();
 	#endif
-	
-	Kit_DelayMs(100);
-	Led_Ctrl(LED_ACT_CROSS_TWINKLE, 1);
 
-	
-	#if defined(BOARD_XH_5102)
-	Buzzer_Ctrl(BUZ_ACT_SHORT_RING, 1);
-	err =  app_timer_create(&mtrTestTimer, APP_TIMER_MODE_SINGLE_SHOT, motor_test_handle);
-	APP_ERROR_CHECK(err);	
-    err =  app_timer_start(mtrTestTimer, APP_TIMER_TICKS(MOTOR_TEST_TIME), NULL);
-	APP_ERROR_CHECK(err);	
-	#else
-	Motor_Ctrl(MTR_ACT_LONG_VIBRATE, 1);
-	#endif
+	if(Batt_IsLow())
+	{
+		Idc_SetType(INDICATE_LOW_POWER);
+	}
+	else
+	{
+		Kit_DelayMs(100);
+		Led_Ctrl(LED_ACT_CROSS_TWINKLE, 1);
+
+		#if defined(BOARD_XH_5102)
+		Buzzer_Ctrl(BUZ_ACT_SHORT_RING, 1);
+		err =  app_timer_create(&mtrTestTimer, APP_TIMER_MODE_SINGLE_SHOT, motor_test_handle);
+		APP_ERROR_CHECK(err);	
+	    err =  app_timer_start(mtrTestTimer, APP_TIMER_TICKS(MOTOR_TEST_TIME), NULL);
+		APP_ERROR_CHECK(err);	
+		#else
+		Motor_Ctrl(MTR_ACT_LONG_VIBRATE, 1);
+		#endif
+	}
 	
 	err =  app_timer_create(&stateCheckTimer, APP_TIMER_MODE_SINGLE_SHOT, state_check_handle);
 	APP_ERROR_CHECK(err);	
@@ -108,6 +116,16 @@ void Idc_Init(void)
 	APP_ERROR_CHECK(err);	
 	
 	KIT_LOG(TAG, "Init OK!");	
+}
+
+bool Idc_ClearLowPower(void)
+{
+	if (curIndication == INDICATE_LOW_POWER)
+	{
+		curIndication = INDICATE_IDLE;
+		return true;
+	}
+	return false;
 }
 
 void Idc_SetType(eIndicationType_t type)
@@ -131,6 +149,12 @@ void Idc_SetType(eIndicationType_t type)
 		case INDICATE_FAC_TEST_STOP:
 			Led_Ctrl(LED_ACT_NONE, 0);
 			Motor_Ctrl(MTR_ACT_NONE, 0);
+			curIndication = INDICATE_IDLE;
+			break;
+
+		case INDICATE_FAC_TEST_STOP_SILENT:
+			Motor_Ctrl(MTR_ACT_NONE, 0);
+			Led_Ctrl(LED_ACT_YELLOW_TWINKLE, 0);
 			curIndication = INDICATE_IDLE;
 			break;
 				

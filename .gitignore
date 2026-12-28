@@ -1,0 +1,18 @@
+*.pem
+/build/
+/subg_to_ble/build/
+/tests/build/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.zip
+
+# updater-app (Expo CNG): keep signed test vectors + bundled firmware, ignore generated native dirs
+!updater-app/test-vectors/*.zip
+!updater-app/assets/firmware/*.zip
+updater-app/ios/
+updater-app/android/
+updater-app/node_modules/

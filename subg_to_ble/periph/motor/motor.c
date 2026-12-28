@@ -15,8 +15,12 @@
  */
 #include "boards.h"
 #include "motor.h"
+#if defined(BOARD_XH_5102)
+#include "buzzer.h"
+#endif
 #include "nrfx_pwm.h"
 #include "app_timer.h"
+#include "app_util_platform.h"
 #include "nrf_gpio.h"
 
 #define MTR_TIME1    	(300)
@@ -47,7 +51,7 @@ static nrf_pwm_sequence_t const pwmSeq0 =
 static eMtrAction_t curMotorAction = MTR_ACT_NONE;
 static uint32_t motorLoopTimes  = 0;
 static uint32_t curMotorLoopCnt = 0;
-bool pwmState = false;
+volatile ePwmOwner_t pwmOwner = PWM_OWNER_NONE;
 
 /***************************************************************
 * Fast and slow motion control period
@@ -72,34 +76,58 @@ static void motor_on(void)
 {
     uint32_t err = NRF_SUCCESS;
 	nrfx_pwm_config_t pwmInstanceCfg = NRFX_PWM_DEFAULT_CONFIG;
+
+#if defined(BOARD_XH_5102)
+	Buzzer_StopImmediate();
+#endif
+	nrf_gpio_pin_clear(PWM_MOTOR_PIN);
+	nrf_gpio_cfg_output(PWM_MOTOR_PIN);
+#if defined(BOARD_XH_5102)
+	nrf_gpio_pin_clear(PWM_BUZZER_PIN);
+	nrf_gpio_cfg_output(PWM_BUZZER_PIN);
+#endif
 	
 	pwmInstanceCfg.output_pins[0] = PWM_MOTOR_PIN;
 	pwmInstanceCfg.output_pins[1] = NRFX_PWM_PIN_NOT_USED;
 	pwmInstanceCfg.output_pins[2] = NRFX_PWM_PIN_NOT_USED;
 	pwmInstanceCfg.output_pins[3] = NRFX_PWM_PIN_NOT_USED;
 	pwmInstanceCfg.top_value = MTR_PWM_TOP_VALUE;
-	if(!pwmState)
+	CRITICAL_REGION_ENTER();
+	if(pwmOwner == PWM_OWNER_NONE)
 	{
 		err = nrfx_pwm_init(&pwmInstance, &pwmInstanceCfg, NULL);
-	    APP_ERROR_CHECK(err);
+		APP_ERROR_CHECK(err);
 
 		// This array cannot be allocated on stack (hence "static") and it must
 		// be in RAM.
 		pwmValues = pwmInstanceCfg.top_value / 100 * PWM_MOTOR_DUTY_PCT;
 		nrfx_pwm_simple_playback(&pwmInstance, &pwmSeq0, 1, NRFX_PWM_FLAG_LOOP);
-		pwmState = true;
+		pwmOwner = PWM_OWNER_MOTOR;
 	}
+	CRITICAL_REGION_EXIT();
 }
 
 static void motor_off(void)
 {
-	if(pwmState)
+	CRITICAL_REGION_ENTER();
+	if(pwmOwner == PWM_OWNER_MOTOR)
 	{
-	    nrfx_pwm_stop(&pwmInstance, true);
+		nrfx_pwm_stop(&pwmInstance, true);
 		nrfx_pwm_uninit(&pwmInstance);
-		pwmState = false;
+		pwmOwner = PWM_OWNER_NONE;
 	}
-	nrf_gpio_cfg_default(PWM_MOTOR_PIN);
+	CRITICAL_REGION_EXIT();
+	nrf_gpio_pin_clear(PWM_MOTOR_PIN);
+	nrf_gpio_cfg_output(PWM_MOTOR_PIN);
+}
+
+void Motor_StopImmediate(void)
+{
+	app_timer_stop(motorTimer);
+	curMotorAction = MTR_ACT_NONE;
+	motorLoopTimes = 0;
+	curMotorLoopCnt = 0;
+	motor_off();
 }
 
 static void motor_timer_handle(void * context)
@@ -171,7 +199,13 @@ void Motor_Init(void)
 
 void Motor_Ctrl(eMtrAction_t action, uint16_t actionTimes)
 {
-    //stop the timer already running
+    //stop the timer already running and preempt buzzer on shared PWM0
+#if defined(BOARD_XH_5102)
+    if (action != MTR_ACT_NONE)
+    {
+        Buzzer_StopImmediate();
+    }
+#endif
     app_timer_stop(motorTimer);
     motor_off();
 

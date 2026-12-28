@@ -16,6 +16,7 @@
 #ifndef __APP_APS_H__
 #define __APP_APS_H__
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,6 +26,8 @@ void Aps_PutCmd(const uint8_t *pBuf, uint16_t len, int8_t rssi);
 void Aps_Init(void);
 void Aps_StartLoop(void);
 void Aps_StopLoop(void);
+bool Aps_Process(void);
+void Aps_ClearQueue(void);
 
 #ifdef __cplusplus
 }

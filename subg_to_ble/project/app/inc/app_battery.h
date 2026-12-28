@@ -23,6 +23,7 @@ extern "C" {
 #endif
 
 void Batt_Init(void);
+bool Batt_Process(void);
 uint8_t Batt_GetLevel(void);
 bool Batt_IsLow(void);
 uint16_t Batt_GetVoltage(void);

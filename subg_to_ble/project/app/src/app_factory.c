@@ -18,8 +18,7 @@
 #define TAG "FAC"
 
 #define FCT_REQ_PARA_MAX_LEN	20
-#define FCT_REQ_QUEUE_SIZE		2// 2 = actually only one
-#define FCT_REQ_LOOP_TIME_MS   	50
+#define FCT_REQ_QUEUE_SIZE		5// 5 = 4 usable
 
 #define FCT_RESP_SUCCESS 		0xaa
 #define FCT_RESP_SENSOR_FAIL 	0xbb
@@ -35,8 +34,6 @@
 #define FCT_SN_INIT_FLG			0xAA55AA55
 #define FCT_SN_STORE_ADDR		FLASH_PAGE_1_ADDR
 #define FCT_SN_CODE_SIZE		4 
-
-APP_TIMER_DEF(fctReqLoopTimer);
 
 typedef enum
 {
@@ -105,7 +102,8 @@ typedef struct
 	uint32_t initFlg;
 }stSnStorage_t;
 
-static bool fctLoopStart = false;
+/* Toggled from SoftDevice event context (NUS 0xAA/0xCC, disconnect), read by Fct_Process. */
+static volatile bool fctLoopStart = false;
 static stKitFifoStruct_t fctReqQueue;
 static stFctReqPkt_t fctReqBuf[FCT_REQ_QUEUE_SIZE];
 static stFctRespPkt_t fctRespPkt = 
@@ -118,6 +116,8 @@ static stFctRespPkt_t fctRespPkt =
 
 static void yellow_led_on(void) 
 {	 
+	Motor_Ctrl(MTR_ACT_NONE, 0);
+	Led_Ctrl(LED_ACT_NONE, 0);
 	Led_Ctrl(LED_ACT_YELLOW_LIGHT, 0);
 	fctRespPkt.type = FCT_REQ_YELLOW_LED_ON;
 	fctRespPkt.errCode = FCT_RESP_SUCCESS;
@@ -126,6 +126,8 @@ static void yellow_led_on(void)
 
 static void red_led_on(void) 
 {	 
+	Motor_Ctrl(MTR_ACT_NONE, 0);
+	Led_Ctrl(LED_ACT_NONE, 0);
 	Led_Ctrl(LED_ACT_RED_LIGHT, 0);
 	fctRespPkt.type = FCT_REQ_RED_LED_ON;
 	fctRespPkt.errCode = FCT_RESP_SUCCESS;
@@ -134,6 +136,7 @@ static void red_led_on(void)
 
 static void all_led_off(void) 
 {	 
+	Motor_Ctrl(MTR_ACT_NONE, 0);
 	Led_Ctrl(LED_ACT_NONE, 0);
 	fctRespPkt.type = FCT_REQ_LED_OFF;
 	fctRespPkt.errCode = FCT_RESP_SUCCESS;
@@ -142,6 +145,8 @@ static void all_led_off(void)
 
 static void motor_start_vibrate(void) 
 {	 
+	Led_Ctrl(LED_ACT_NONE, 0);
+	Motor_Ctrl(MTR_ACT_NONE, 0);
 	Motor_Ctrl(MTR_ACT_LONG_VIBRATE, 0);
 	fctRespPkt.type = FCT_REQ_MOTOR_VIBRATE;
 	fctRespPkt.errCode = FCT_RESP_SUCCESS;
@@ -150,10 +155,21 @@ static void motor_start_vibrate(void)
 
 static void motor_stop_vibrate(void) 
 {	 
+	Led_Ctrl(LED_ACT_NONE, 0);
 	Motor_Ctrl(MTR_ACT_NONE, 0);
 	fctRespPkt.type = FCT_REQ_MOTOR_STOP;
 	fctRespPkt.errCode = FCT_RESP_SUCCESS;
 	Ble_NusSendData((uint8_t *)&fctRespPkt, FCT_RESP_HEADER_TYPE_ERR_LEN);
+}
+
+static void factory_wdt_feed_bounded(uint64_t startMs, uint64_t *pLastMs)
+{
+	uint64_t now = Timer_GetCnt();
+	if ((now - *pLastMs) >= 500ULL && (now - startMs) < WDT_LOOP_FEED_MAX_MS)
+	{
+		Wdt_FeedMain();
+		*pLastMs = now;
+	}
 }
 
 static void subg_send_and_listen(void) 
@@ -162,9 +178,17 @@ static void subg_send_and_listen(void)
 	uint8_t retryCnt;
 	int successCnt;
 	int rssi = 0;
-	uint8_t rcvPkt[6] = {0};
+	uint8_t rcvPkt[SUBG_MAX_RX_LEN] = {0};
 	uint8_t rcvPktLen = 0;
 	uint8_t sendPkt[] = {0xaa, 0x55, 0xaa, 0x55, 0xaa, 0x55};
+	uint64_t testStartMs = Timer_GetCnt();
+	uint64_t lastWdtMs = testStartMs;
+	stSubgRfState_t savedRf;
+
+	/* The test retunes both chips; restore the host's mode/frequency on every exit (thread mode,
+	 * not in Fct_StopLoop which runs in SoftDevice event context and must not touch SPI).
+	 * APS-side FREQ registers / freqDirty are never modified here. */
+	Subg_SaveRfState(&savedRf);
 	
 	//KIT_LOG(TAG, "------------Omnipod test start------------");
 	Subg_SetMode(SUBG_MODE_OMNIPOD);
@@ -175,8 +199,10 @@ static void subg_send_and_listen(void)
 	fctRespPkt.para.rssi.onmipod = 0;
 	for(retryCnt = 0; retryCnt < 3; retryCnt++)
 	{
+		factory_wdt_feed_bounded(testStartMs, &lastWdtMs);
 		Subg_SendPkt(sendPkt, sizeof(sendPkt), 0, 0, 30);
-		result = Subg_GetPkt(rcvPkt, &rcvPktLen, 200, 0);
+		result = Subg_GetPkt(rcvPkt, (uint8_t)sizeof(rcvPkt), &rcvPktLen, 200, 0);
+		factory_wdt_feed_bounded(testStartMs, &lastWdtMs);
 		if(result == SUBG_RX_OK)
 		{
 			if(rcvPktLen == 6 && rcvPkt[0] == 0xaa)
@@ -188,10 +214,10 @@ static void subg_send_and_listen(void)
 		}
 		else if(result == SUBG_RX_INT)
 		{
-			return;
+			goto restore_rf;
 		}
 	}
-	fctRespPkt.para.rssi.onmipod = abs(rssi / successCnt);
+	fctRespPkt.para.rssi.onmipod = (successCnt > 0) ? (uint8_t)abs(rssi / successCnt) : 0;
 
 	//KIT_LOG(TAG, "------------Minimed_nas test start------------");
 	Subg_SetMode(SUBG_MODE_MINIMED_NAS);
@@ -202,8 +228,10 @@ static void subg_send_and_listen(void)
 	fctRespPkt.para.rssi.minimednas = 0;
 	for(retryCnt = 0; retryCnt < 3; retryCnt++)
 	{
+		factory_wdt_feed_bounded(testStartMs, &lastWdtMs);
 		Subg_SendPkt(sendPkt, sizeof(sendPkt), 0, 0, 0);
-		result = Subg_GetPkt(rcvPkt, &rcvPktLen, 200, 0);
+		result = Subg_GetPkt(rcvPkt, (uint8_t)sizeof(rcvPkt), &rcvPktLen, 200, 0);
+		factory_wdt_feed_bounded(testStartMs, &lastWdtMs);
 		if(result == SUBG_RX_OK)
 		{
 			if(rcvPktLen == 6 && rcvPkt[0] == 0xaa)
@@ -215,10 +243,10 @@ static void subg_send_and_listen(void)
 		}
 		else if(result == SUBG_RX_INT)
 		{
-			return;
+			goto restore_rf;
 		}
 	}
-	fctRespPkt.para.rssi.minimednas = abs(rssi / successCnt);
+	fctRespPkt.para.rssi.minimednas = (successCnt > 0) ? (uint8_t)abs(rssi / successCnt) : 0;
 	
 	//KIT_LOG(TAG, "------------Minimed_wwl test start------------");
 	Subg_SetMode(SUBG_MODE_MINIMED_WWL);
@@ -229,8 +257,10 @@ static void subg_send_and_listen(void)
 	fctRespPkt.para.rssi.minimedwwl = 0;
 	for(retryCnt = 0; retryCnt < 3; retryCnt++)
 	{
+		factory_wdt_feed_bounded(testStartMs, &lastWdtMs);
 		Subg_SendPkt(sendPkt, sizeof(sendPkt), 0, 0, 0);
-		result = Subg_GetPkt(rcvPkt, &rcvPktLen, 200, 0);
+		result = Subg_GetPkt(rcvPkt, (uint8_t)sizeof(rcvPkt), &rcvPktLen, 200, 0);
+		factory_wdt_feed_bounded(testStartMs, &lastWdtMs);
 		if(result == SUBG_RX_OK)
 		{
 			if(rcvPktLen == 6 && rcvPkt[0] == 0xaa)
@@ -242,10 +272,10 @@ static void subg_send_and_listen(void)
 		}
 		else if(result == SUBG_RX_INT)
 		{
-			return;
+			goto restore_rf;
 		}
 	}
-	fctRespPkt.para.rssi.minimedwwl = abs(rssi / successCnt);
+	fctRespPkt.para.rssi.minimedwwl = (successCnt > 0) ? (uint8_t)abs(rssi / successCnt) : 0;
 	
 	fctRespPkt.type = FCT_REQ_SUBG_TEST;
 	if((fctRespPkt.para.rssi.onmipod || fctRespPkt.para.rssi.minimednas || fctRespPkt.para.rssi.minimedwwl) == 0)
@@ -258,6 +288,9 @@ static void subg_send_and_listen(void)
 		fctRespPkt.errCode = FCT_RESP_SUCCESS;
 		Ble_NusSendData((uint8_t *)&fctRespPkt, sizeof(stSubgRssi_t) + FCT_RESP_HEADER_TYPE_ERR_LEN);
 	}
+
+restore_rf:
+	Subg_RestoreRfState(&savedRf);
 }
 
 static void batt_level_get(void) 
@@ -278,7 +311,9 @@ static void batt_level_get(void)
 
 static void sn_burn(const uint8_t *pBuf, uint8_t len) 
 {	 
-	stSnStorage_t snStorage;
+	/* fstorage keeps the source pointer until the SoftDevice finishes the write, which can
+	 * outlive this call on a timeout: the source must not live on the stack. */
+	static stSnStorage_t snStorage __attribute__((aligned(4)));
 
 	Flash_Read(&snStorage, FCT_SN_STORE_ADDR, sizeof(snStorage));
 	fctRespPkt.type = FCT_REQ_SN_BURN;
@@ -295,8 +330,8 @@ static void sn_burn(const uint8_t *pBuf, uint8_t len)
 	{
 		snStorage.initFlg = FCT_SN_INIT_FLG;
 		memcpy(snStorage.code, pBuf, len);
-		Flash_Write((uint32_t)FCT_SN_STORE_ADDR, &snStorage, sizeof(stSnStorage_t));
-		fctRespPkt.errCode = FCT_RESP_SUCCESS;
+		fctRespPkt.errCode = Flash_Write((uint32_t)FCT_SN_STORE_ADDR, &snStorage, sizeof(stSnStorage_t))
+		                     ? FCT_RESP_SUCCESS : FCT_RESP_SENSOR_FAIL;
 	}
 	Ble_NusSendData((uint8_t *)&fctRespPkt, FCT_RESP_HEADER_TYPE_ERR_LEN);
 }
@@ -339,13 +374,18 @@ static void req_type_err(uint8_t type)
 	Ble_NusSendData((uint8_t *)&fctRespPkt, FCT_RESP_HEADER_TYPE_ERR_LEN);
 }
 
-static void fct_req_loop(void *pContext) 
+bool Fct_Process(void)
 {
 	stFctReqPkt_t req;
+
+	if(!fctLoopStart)
+	{
+		return false;
+	}
 	
 	if(!Kit_FifoStructOut(&fctReqQueue, (void *)&req, 1)) 
 	{
-		return;
+		return false;
 	}
 		
 	Subg_ClrIntFlg();
@@ -406,20 +446,30 @@ static void fct_req_loop(void *pContext)
 			//KIT_LOG(TAG, "Cmd: unkown cmd 0x%02x.", req.type);
 			break;
 	}
+	return true;
+}
+
+void Fct_ClearQueue(void)
+{
+	Kit_FifoStructClear(&fctReqQueue);
 }
 
 void Fct_Init(void)
 {
 	Kit_FifoStructCreate(&fctReqQueue, (void*)fctReqBuf, sizeof(fctReqBuf), sizeof(stFctReqPkt_t));
-	app_timer_create(&fctReqLoopTimer, APP_TIMER_MODE_REPEATED, fct_req_loop);
 	KIT_LOG(TAG, "Init OK!");
 }
 
 void Fct_PutReq(const uint8_t *pBuf, uint16_t len) 
 {
-	if (len == 0 || !fctLoopStart) 
+	if (pBuf == NULL || len == 0 || !fctLoopStart) 
 	{
 		//KIT_LOG(TAG, "Put cmd: len = 0 or loop not start, return!");
+		return;
+	}
+	if ((len - 1) > FCT_REQ_PARA_MAX_LEN)
+	{
+		KIT_LOG(TAG, "Put cmd: len = %d too long, return!", len);
 		return;
 	}
 	
@@ -447,7 +497,6 @@ void Fct_StartLoop(void)
 	if(!fctLoopStart)
 	{
 		fctLoopStart = true;
-		app_timer_start(fctReqLoopTimer, APP_TIMER_TICKS(FCT_REQ_LOOP_TIME_MS), NULL);
 		Idc_SetType(INDICATE_FAC_TEST_START);
 		KIT_LOG(TAG, "Loop start!");
 	}
@@ -455,11 +504,12 @@ void Fct_StartLoop(void)
 
 void Fct_StopLoop(void)
 {
+	Subg_SetIntFlg();
+	Fct_ClearQueue();
 	if(fctLoopStart)
 	{
 		fctLoopStart = false;
-		app_timer_stop(fctReqLoopTimer);
-		Idc_SetType(INDICATE_FAC_TEST_STOP);
+		Idc_SetType(INDICATE_FAC_TEST_STOP_SILENT);
 		if(Batt_IsLow())
 		{
 			Idc_SetType(INDICATE_LOW_POWER);
