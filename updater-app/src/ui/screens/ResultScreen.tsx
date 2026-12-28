@@ -1,17 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, ScrollView } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { findDevice, readDeviceInfo } from '../../ble/bleClient';
-import { evaluatePostCheck, PostCheckInput, PostCheckResult } from '../../core/postCheck';
+import { useLocale } from '../../app/locale';
+import { getMessages } from '../../core/i18n';
+import { evaluatePostCheck, PostCheckInput } from '../../core/postCheck';
 import { Candidate, planPostCheckTarget } from '../../core/deviceMatch';
 import { Version, formatVersion } from '../../core/version';
 import type { DfuRunResult, DfuTarget } from '../../dfu/dfuRunner';
-import { Body, Button, Card, KV, Notice, Title } from '../components';
+import { Body, Button, Card, HeroIcon, KV, Notice, Title, colors } from '../components';
 
 const PLATFORM: 'ios' | 'android' = Platform.OS === 'ios' ? 'ios' : 'android';
 
 /**
- * After a completed transfer: rescan → pick ONLY the flashed device (src/core/deviceMatch.planPostCheckTarget)
- * → read version → evaluatePostCheck (ACCEPTANCE §1.7 / §2.6). Never claims success unless the read-back
+ * After a completed transfer: rescan -> pick ONLY the flashed device (src/core/deviceMatch.planPostCheckTarget)
+ * -> read version -> evaluatePostCheck (ACCEPTANCE §1.7 / §2.6). Never claims success unless the read-back
  * proves it for the right device.
  */
 export function ResultScreen({
@@ -25,11 +27,12 @@ export function ResultScreen({
   result: DfuRunResult;
   onHome: () => void;
 }) {
+  const locale = useLocale();
+  const r = getMessages(locale).resultScreen;
   const [checking, setChecking] = useState(false);
-  const [post, setPost] = useState<PostCheckResult | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [postInput, setPostInput] = useState<PostCheckInput | null>(null);
+  const [foundForNote, setFoundForNote] = useState<Candidate[] | null>(null);
   const [candidate, setCandidate] = useState<Candidate | null>(null);
-  const lastInput = useRef<PostCheckInput | null>(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -46,18 +49,13 @@ export function ResultScreen({
     return () => sub.remove();
   }, [checking]);
 
-  const apply = (input: PostCheckInput) => {
-    lastInput.current = input;
-    if (mounted.current) setPost(evaluatePostCheck(input));
-  };
-
   const verify = useCallback(async () => {
     setChecking(true);
-    setNote(null);
+    setFoundForNote(null);
     setCandidate(null);
     try {
       // Device reboots into the new application; give it a moment, then scan normal-mode devices.
-      await new Promise((r) => setTimeout(r, 3000));
+      await new Promise((resolve) => setTimeout(resolve, 3000));
       if (!mounted.current) return;
       const { all } = await findDevice({
         kind: 'normal',
@@ -69,8 +67,8 @@ export function ResultScreen({
       if (!mounted.current) return;
       const plan = planPostCheckTarget({ platform: PLATFORM, startedMode: target.mode, targetId: target.id, found: all });
       if (plan.action === 'unverified') {
-        setNote(plan.reason);
-        apply({ pkgVersion, readback: null, identity: 'exact' });
+        setFoundForNote(all);
+        setPostInput({ pkgVersion, readback: null, identity: 'exact' });
         return;
       }
       const deviceId = plan.action === 'read' ? plan.deviceId : plan.device.id;
@@ -81,10 +79,12 @@ export function ResultScreen({
           const info = await readDeviceInfo(deviceId);
           readback = { fw: info.fw, hw: info.hw };
         } catch {
-          await new Promise((r) => setTimeout(r, 1500));
+          await new Promise((resolve) => setTimeout(resolve, 1500));
         }
       }
-      apply({ pkgVersion, readback, identity: plan.action === 'read' ? 'exact' : 'unconfirmed' });
+      if (mounted.current) {
+        setPostInput({ pkgVersion, readback, identity: plan.action === 'read' ? 'exact' : 'unconfirmed' });
+      }
     } finally {
       if (mounted.current) setChecking(false);
     }
@@ -95,19 +95,35 @@ export function ResultScreen({
   }, [result.outcome, verify]);
 
   const confirmIdentity = () => {
-    if (lastInput.current) apply({ ...lastInput.current, identity: 'user_confirmed' });
+    setPostInput((prev) => (prev ? { ...prev, identity: 'user_confirmed' } : prev));
   };
+
+  const post = useMemo(
+    () => (postInput ? evaluatePostCheck(postInput, locale) : null),
+    [postInput, locale],
+  );
+
+  const note = useMemo(() => {
+    if (!foundForNote) return null;
+    const plan = planPostCheckTarget(
+      { platform: PLATFORM, startedMode: target.mode, targetId: target.id, found: foundForNote },
+      locale,
+    );
+    return plan.action === 'unverified' ? plan.reason : null;
+  }, [foundForNote, target.mode, target.id, locale]);
 
   if (result.outcome === 'failed') {
     const f = result.failure;
+    const isCritical = f.kind === 'bootloader_rejected' || f.kind === 'package_error';
     return (
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Card>
-          <Title>{f.title}</Title>
-          <Notice level={f.kind === 'bootloader_rejected' || f.kind === 'package_error' ? 'block' : 'warn'}>{f.message}</Notice>
-          {f.rescanRecovery && <Button label="重新扫描待恢复设备" onPress={onHome} />}
-          {!f.rescanRecovery && f.canRetry && <Button label="返回重试" onPress={onHome} />}
-          {!f.canRetry && <Button label="返回首页" kind="secondary" onPress={onHome} />}
+      <ScrollView contentContainerStyle={resStyles.container}>
+        <Card tone={isCritical ? 'danger' : 'warn'}>
+          <HeroIcon tone={isCritical ? 'block' : 'warn'} />
+          <Title center>{f.title}</Title>
+          <Notice level={isCritical ? 'block' : 'warn'}>{f.message}</Notice>
+          {f.rescanRecovery && <Button label={r.scanRecoveryButton} onPress={onHome} />}
+          {!f.rescanRecovery && f.canRetry && <Button label={r.backAndRetryButton} onPress={onHome} />}
+          {!f.canRetry && <Button label={r.backHomeButton} kind="secondary" onPress={onHome} />}
         </Card>
       </ScrollView>
     );
@@ -115,44 +131,75 @@ export function ResultScreen({
 
   if (result.outcome === 'aborted') {
     return (
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Card>
-          <Title>升级已取消</Title>
+      <ScrollView contentContainerStyle={resStyles.container}>
+        <Card tone="warn">
+          <HeroIcon tone="warn" />
+          <Title center>{r.abortedTitle}</Title>
           <Notice level="warn">{result.message}</Notice>
-          <Button label="返回扫描" onPress={onHome} />
+          <Button label={r.backToScanButton} onPress={onHome} />
         </Card>
       </ScrollView>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
-      <Card>
+    <ScrollView contentContainerStyle={resStyles.container}>
+      <Card tone={checking || !post ? 'default' : post.passed ? 'ok' : 'warn'}>
         {checking || !post ? (
           <>
-            <Title>传输完成，正在复核…</Title>
-            <Body sub>正在重新扫描并连接设备，读取固件版本（升级包版本：{formatVersion(pkgVersion)}）。</Body>
+            <HeroIcon tone="loading" />
+            <Title center>{r.checkingTitle}</Title>
+            <Body sub center>
+              {r.checkingBody(formatVersion(pkgVersion, locale))}
+            </Body>
           </>
         ) : (
           <>
-            <Title>{post.title}</Title>
+            <HeroIcon tone={post.passed ? 'ok' : 'warn'} />
+            <Title center>{post.title}</Title>
             <Notice level={post.passed ? 'ok' : 'warn'}>{post.detail}</Notice>
             {note && <Notice level="info">{note}</Notice>}
+            {postInput?.readback && post.passed && (
+              <View style={resStyles.summaryBox}>
+                <KV k={r.fwLabel} v={formatVersion(postInput.readback.fw, locale)} />
+                <KV k={r.hwLabel} v={formatVersion(postInput.readback.hw, locale)} divider />
+              </View>
+            )}
             {post.status === 'needs_confirmation' && candidate && (
               <>
-                <KV k="名称" v={candidate.name} />
-                <KV k="ID" v={candidate.id} />
-                <Button label="确认这就是刚升级的设备" onPress={confirmIdentity} />
+                <View style={resStyles.summaryBox}>
+                  <KV k={r.nameLabel} v={candidate.name} />
+                  <KV k={r.idLabel} v={candidate.id} mono divider />
+                </View>
+                <Button label={r.confirmIdentityButton} onPress={confirmIdentity} />
               </>
             )}
             {post.passed && (
-              <Body sub>现在可以回到 AAPS / Loop / Trio / iAPS 重新连接 RileyLink，无需重新配对。</Body>
+              <Body muted center style={{ marginTop: 12 }}>
+                {r.reconnectTip}
+              </Body>
             )}
-            {post.canRecheck && <Button label="重新复核" kind="secondary" onPress={verify} />}
+            {post.canRecheck && <Button label={r.recheckButton} kind="secondary" onPress={verify} />}
           </>
         )}
-        <Button label="返回首页" kind="secondary" onPress={onHome} disabled={checking} />
+        <Button label={r.backHomeButton} kind="ghost" onPress={onHome} disabled={checking} />
       </Card>
     </ScrollView>
   );
 }
+
+const resStyles = StyleSheet.create({
+  container: {
+    padding: 16,
+    paddingBottom: 28,
+  },
+  summaryBox: {
+    marginTop: 12,
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+  },
+});

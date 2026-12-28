@@ -2,6 +2,11 @@
 /// <reference types="node" />
 /** Expectations from ACCEPTANCE §1.7, §2.6 and §1.6 (unknown-version packages). */
 import { evaluatePostCheck } from '../postCheck';
+import { setLocale } from '../i18n';
+
+beforeEach(() => {
+  setLocale('zh');
+});
 
 const V = (major: number, minor: number) => ({ major, minor });
 

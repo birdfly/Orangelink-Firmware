@@ -103,6 +103,10 @@ public class OrangeDfuModule: Module {
     AsyncFunction("isRunning") { () -> Bool in
       return self.controller != nil
     }.runOnQueue(.main)
+
+    Function("getPreferredLanguages") { () -> [String] in
+      return Locale.preferredLanguages
+    }
   }
 
   /// Wires the Nordic delegate callbacks to JS events (kept out of the AsyncFunction closure

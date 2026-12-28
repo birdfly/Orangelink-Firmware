@@ -9,6 +9,11 @@ import * as path from 'path';
 import { verifyDfuPackage, parseFileNameVersion, PackageReport } from '../dfuPackage';
 import { buildInit, buildDat, buildRawZip, buildZip, fakeBin, testPublicKeyHexLE } from './helpers/pbBuild';
 import { strToU8 } from 'fflate';
+import { setLocale } from '../i18n';
+
+beforeEach(() => {
+  setLocale('zh');
+});
 
 const VEC = path.join(__dirname, '../../../test-vectors');
 const load = (n: string) => new Uint8Array(fs.readFileSync(path.join(VEC, n)));

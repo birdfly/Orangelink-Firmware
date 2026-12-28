@@ -19,6 +19,7 @@ import { MatchCriteria, selectDevice } from '../core/deviceMatch';
 import { DeviceFrame, FACTORY_EXIT_WRITE, VERSION_QUERY_WRITES, parseDeviceFrame } from '../core/deviceFrames';
 import { base64Decode, base64Encode } from '../core/bytes';
 import { Version } from '../core/version';
+import { getMessages } from '../core/i18n';
 
 let manager: BleManager | null = null;
 export function getBle(): BleManager {
@@ -215,7 +216,7 @@ export async function readDeviceInfo(deviceId: string, frameTimeoutMs = 6000): P
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const framePromise = new Promise<DeviceFrame>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('读取版本超时')), frameTimeoutMs);
+      timer = setTimeout(() => reject(new Error(getMessages().runtime.readVersionTimeout)), frameTimeoutMs);
       sub = ble.monitorCharacteristicForDevice(deviceId, NUS_SERVICE_UUID, NUS_TX_CHAR_UUID, (err, ch) => {
         if (err) {
           reject(err);

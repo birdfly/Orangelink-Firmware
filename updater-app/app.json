@@ -1,18 +1,25 @@
 {
   "expo": {
-    "name": "OrangeLink 升级助手",
+    "name": "OrangeLink Updater",
     "slug": "orangelink-updater",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "locales": {
+      "en": "./locales/en.json",
+      "zh-Hans": "./locales/zh-Hans.json",
+      "zh-Hant": "./locales/zh-Hant.json"
+    },
     "ios": {
       "supportsTablet": false,
       "appleTeamId": "3UGG92M6XP",
       "bundleIdentifier": "com.birdfly.orangelinkupdater",
       "buildNumber": "2",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleAllowMixedLocalizations": true,
+        "CFBundleDevelopmentRegion": "en"
       }
     },
     "android": {
@@ -37,7 +44,7 @@
           "isBackgroundEnabled": true,
           "modes": ["central"],
           "neverForLocation": true,
-          "bluetoothAlwaysPermission": "需要使用蓝牙连接 OrangeLink 设备，读取版本和电量并升级固件"
+          "bluetoothAlwaysPermission": "Bluetooth is used to connect to your OrangeLink device, read firmware version and battery level, and install firmware updates."
         }
       ],
       "expo-asset",

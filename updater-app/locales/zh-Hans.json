@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "OrangeLink 升级助手",
+    "NSBluetoothAlwaysUsageDescription": "需要使用蓝牙连接 OrangeLink 设备，读取版本和电量并升级固件。"
+  },
+  "android": {
+    "app_name": "OrangeLink 升级助手"
+  }
+}

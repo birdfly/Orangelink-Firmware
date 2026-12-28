@@ -18,6 +18,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { Version } from './version';
 import { bytesToHex, equalBytes, hexToBytes, reversed } from './bytes';
 import { BOOTLOADER_HW_VERSION, REQUIRED_SD_REQ, XH5102_PUBLIC_KEY_HEX } from './constants';
+import { Locale, getMessages } from './i18n';
 
 export type PackageIssueCode =
   | 'ZIP_INVALID'
@@ -44,7 +45,7 @@ export type PackageIssueCode =
 
 export interface PackageIssue {
   code: PackageIssueCode;
-  /** Chinese, user-facing. */
+  /** Localized, user-facing. */
   message: string;
 }
 
@@ -77,6 +78,8 @@ export interface VerifyOptions {
   publicKeyHex?: string;
   /** When set, the zip SHA-256 must equal this (bundled package pin). */
   expectedZipSha256?: string;
+  /** Optional explicit locale override for issue messages. */
+  locale?: Locale;
 }
 
 export interface FileNameVersion {
@@ -92,30 +95,6 @@ const SIG_ECDSA_P256_SHA256 = 0;
 
 /** nRF52810 flash is 192 KB; anything far bigger is not a valid image (also guards zip bombs). */
 const MAX_ENTRY_SIZE = 1024 * 1024;
-
-const MESSAGES: Record<PackageIssueCode, string> = {
-  ZIP_INVALID: '文件不是有效的 zip 升级包',
-  ZIP_DUPLICATE_ENTRY: 'zip 中有重名文件（可能被篡改），拒绝使用',
-  INIT_AMBIGUOUS: 'init 包同时包含未签名和已签名的命令，拒绝使用',
-  INIT_SIZE_FIELDS_INVALID: 'init 包声明了 SoftDevice/Bootloader 大小，但本工具只允许应用固件',
-  MANIFEST_MISSING: '升级包缺少 manifest.json',
-  MANIFEST_INVALID: 'manifest.json 格式错误',
-  NOT_APPLICATION_ONLY: '升级包必须只包含应用固件（application），不能包含 SoftDevice 或 Bootloader',
-  BIN_MISSING: '升级包缺少固件文件（.bin）',
-  DAT_MISSING: '升级包缺少 init 包（.dat）',
-  INIT_MALFORMED: 'init 包格式错误，无法解析',
-  INIT_NOT_SIGNED: 'init 包没有签名',
-  SIGNATURE_TYPE_UNSUPPORTED: '签名类型不是 ECDSA-P256-SHA256',
-  OPCODE_NOT_INIT: 'init 包的命令类型不是 INIT',
-  TYPE_NOT_APPLICATION: 'init 包的固件类型不是 APPLICATION',
-  HW_VERSION_MISMATCH: `init 包的 hw_version 不是 ${BOOTLOADER_HW_VERSION}，与设备 bootloader 不匹配`,
-  SD_REQ_MISSING: `init 包的 sd_req 不含 0x${REQUIRED_SD_REQ.toString(16).toUpperCase()}，与设备 SoftDevice 不匹配`,
-  APP_SIZE_MISMATCH: 'init 包记录的固件大小与 .bin 文件长度不一致',
-  HASH_TYPE_UNSUPPORTED: 'init 包的哈希类型不是 SHA-256',
-  HASH_MISMATCH: '固件文件的 SHA-256 与 init 包记录的不一致（文件可能被篡改或损坏）',
-  SIGNATURE_INVALID: '签名校验失败：该升级包不是用 OrangeLink 官方密钥签名的',
-  PACKAGE_SHA256_MISMATCH: '内置升级包的 SHA-256 与预期不一致（文件可能损坏）',
-};
 
 // ---------------------------------------------------------------- minimal protobuf reader
 
@@ -236,10 +215,17 @@ function verifySignature(initBytes: Uint8Array, sigLe: Uint8Array, publicKeyHex:
   }
 }
 
+export function formatPackageIssue(code: PackageIssueCode, locale?: Locale): string {
+  const pm = getMessages(locale).packageIssues;
+  if (code === 'HW_VERSION_MISMATCH') return pm.HW_VERSION_MISMATCH(BOOTLOADER_HW_VERSION);
+  if (code === 'SD_REQ_MISSING') return pm.SD_REQ_MISSING(`0x${REQUIRED_SD_REQ.toString(16).toUpperCase()}`);
+  return pm[code];
+}
+
 export function verifyDfuPackage(zip: Uint8Array, opts: VerifyOptions = {}): PackageReport {
   const issues: PackageIssue[] = [];
   const add = (code: PackageIssueCode) => {
-    if (!issues.some((i) => i.code === code)) issues.push({ code, message: MESSAGES[code] });
+    if (!issues.some((i) => i.code === code)) issues.push({ code, message: formatPackageIssue(code, opts.locale) });
   };
   const report: PackageReport = { ok: false, issues, zipSha256: sha256Hex(zip), signatureValid: false };
   const finish = () => {

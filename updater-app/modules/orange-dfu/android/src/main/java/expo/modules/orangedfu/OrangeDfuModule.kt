@@ -3,6 +3,8 @@ package expo.modules.orangedfu
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.LocaleList
+import java.util.Locale
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
@@ -156,5 +158,19 @@ class OrangeDfuModule : Module() {
     AsyncFunction("isRunning") {
       running
     }.runOnQueue(Queues.MAIN)
+
+    Function("getPreferredLanguages") {
+      val out = mutableListOf<String>()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        val list: LocaleList = appContext.reactContext?.resources?.configuration?.locales
+          ?: LocaleList.getDefault()
+        for (i in 0 until list.size()) {
+          out.add(list.get(i).toLanguageTag())
+        }
+      } else {
+        out.add(Locale.getDefault().toLanguageTag())
+      }
+      out
+    }
   }
 }

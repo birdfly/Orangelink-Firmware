@@ -4,6 +4,7 @@
  */
 import { Version, formatVersion, versionEquals } from './version';
 import { REQUIRED_DEVICE_HW } from './constants';
+import { Locale, getMessages } from './i18n';
 
 export interface PostCheckInput {
   /** Version of the flashed package; null = unknown (custom zip without parseable name). */
@@ -29,16 +30,16 @@ export interface PostCheckResult {
   canRecheck: boolean;
 }
 
-export function evaluatePostCheck(input: PostCheckInput): PostCheckResult {
-  const f = formatVersion;
+export function evaluatePostCheck(input: PostCheckInput, locale?: Locale): PostCheckResult {
+  const pm = getMessages(locale).postCheck;
+  const f = (v: Version | null | undefined) => formatVersion(v, locale);
   const { readback, pkgVersion } = input;
   if (!readback) {
     return {
       status: 'unverified',
       passed: false,
-      title: '传输已完成，未能复核',
-      detail:
-        '没能重新连上设备读取版本。设备可能仍在重启，或正被 AAPS / Loop 等 App 连接。请稍后点“重新复核”，不要据此认为升级已成功。',
+      title: pm.unverifiedTitle,
+      detail: pm.unverifiedDetail,
       canRecheck: true,
     };
   }
@@ -46,8 +47,8 @@ export function evaluatePostCheck(input: PostCheckInput): PostCheckResult {
     return {
       status: 'mismatch',
       passed: false,
-      title: '复核未通过',
-      detail: `读到的硬件版本为 ${f(readback.hw)}，不是 ${f(REQUIRED_DEVICE_HW)}（固件 ${f(readback.fw)}）`,
+      title: pm.mismatchTitle,
+      detail: pm.hwMismatchDetail(f(readback.hw), f(REQUIRED_DEVICE_HW), f(readback.fw)),
       canRecheck: true,
     };
   }
@@ -55,8 +56,8 @@ export function evaluatePostCheck(input: PostCheckInput): PostCheckResult {
     return {
       status: 'mismatch',
       passed: false,
-      title: '复核未通过',
-      detail: `设备当前固件为 ${f(readback.fw)}，与升级包版本 ${f(pkgVersion)} 不一致`,
+      title: pm.mismatchTitle,
+      detail: pm.fwMismatchDetail(f(readback.fw), f(pkgVersion)),
       canRecheck: true,
     };
   }
@@ -64,8 +65,8 @@ export function evaluatePostCheck(input: PostCheckInput): PostCheckResult {
     return {
       status: 'needs_confirmation',
       passed: false,
-      title: '请确认这是刚升级的设备',
-      detail: `附近只找到 1 台 OrangeLink（固件 ${f(readback.fw)}，硬件 ${f(readback.hw)}），但无法自动确认它就是刚升级的那台。请核对名称后确认。`,
+      title: pm.needsConfirmationTitle,
+      detail: pm.needsConfirmationDetail(f(readback.fw), f(readback.hw)),
       canRecheck: true,
     };
   }
@@ -73,16 +74,16 @@ export function evaluatePostCheck(input: PostCheckInput): PostCheckResult {
     return {
       status: 'online_unknown_version',
       passed: true,
-      title: '设备已重新上线',
-      detail: `当前固件 ${f(readback.fw)}，硬件 ${f(readback.hw)}。升级包版本未知，无法比对版本是否一致。`,
+      title: pm.onlineUnknownVersionTitle,
+      detail: pm.onlineUnknownVersionDetail(f(readback.fw), f(readback.hw)),
       canRecheck: true,
     };
   }
   return {
     status: 'success',
     passed: true,
-    title: '升级成功',
-    detail: `设备固件已是 ${f(readback.fw)}，硬件 ${f(readback.hw)}`,
+    title: pm.successTitle,
+    detail: pm.successDetail(f(readback.fw), f(readback.hw)),
     canRecheck: false,
   };
 }

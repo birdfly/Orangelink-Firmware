@@ -1,21 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, ScrollView, Text, View } from 'react-native';
+import { Alert, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { DfuRunResult, DfuRunner, DfuTarget } from '../../dfu/dfuRunner';
 import type { DfuStateName } from '../../core/dfuErrors';
 import { PackageSelection, revalidatePackage } from '../../app/firmwareSource';
-import { Body, Button, Card, Notice, Title, colors } from '../components';
+import { useLocale } from '../../app/locale';
+import { getMessages } from '../../core/i18n';
+import { Button, Card, Notice, PulseDot, StatusBadge, colors } from '../components';
 
-const STAGE_LABEL: Record<DfuStateName, string> = {
-  connecting: '正在连接设备',
-  starting: '正在启动升级',
-  enablingDfuMode: '正在让设备进入升级模式',
-  uploading: '正在传输固件',
-  validating: '正在校验固件',
-  disconnecting: '正在断开，设备将重启',
-  completed: '传输完成',
-  aborted: '已取消',
-};
+type StageKey = DfuStateName | 'preparing' | 'searchingRecovery';
+
+function milestoneIndex(stage: StageKey): number {
+  switch (stage) {
+    case 'preparing':
+    case 'connecting':
+    case 'starting':
+    case 'searchingRecovery':
+      return 0;
+    case 'enablingDfuMode':
+      return 1;
+    case 'uploading':
+      return 2;
+    case 'validating':
+    case 'disconnecting':
+    case 'completed':
+      return 3;
+    case 'aborted':
+      return -1;
+  }
+}
 
 export function UpgradeScreen({
   target,
@@ -27,10 +40,12 @@ export function UpgradeScreen({
   onFinished: (r: DfuRunResult) => void;
 }) {
   useKeepAwake();
-  const [stage, setStage] = useState<string>('准备中');
+  const locale = useLocale();
+  const u = getMessages(locale).upgradeScreen;
+  const [stageKey, setStageKey] = useState<StageKey>('preparing');
   const [percent, setPercent] = useState(0);
   const [speed, setSpeed] = useState<number | null>(null);
-  const [retryInfo, setRetryInfo] = useState<string | null>(null);
+  const [retryState, setRetryState] = useState<{ n: number; max: number } | null>(null);
   const runnerRef = useRef<DfuRunner | null>(null);
   const runner = () => (runnerRef.current ??= new DfuRunner());
   const started = useRef(false);
@@ -43,68 +58,198 @@ export function UpgradeScreen({
         target,
         pkg.fileUri,
         {
-          onState: (s) => setStage(STAGE_LABEL[s]),
+          onState: (s) => setStageKey(s),
           onProgress: (p) => {
             const v = Number.isFinite(p.percent) ? Math.round(p.percent) : 0;
             setPercent(Math.max(0, Math.min(100, v)));
             setSpeed(p.avgSpeed);
           },
-          onRetry: (n, max) => setRetryInfo(`传输中断，正在自动重试（第 ${n}/${max} 次）`),
-          onSearchingRecovery: () => setStage('正在寻找待恢复设备'),
+          onRetry: (n, max) => setRetryState({ n, max }),
+          onSearchingRecovery: () => setStageKey('searchingRecovery'),
         },
         () => revalidatePackage(pkg),
       )
       .then(onFinished)
-      .catch((e: unknown) =>
+      .catch((e: unknown) => {
+        const um = getMessages().upgradeScreen;
         onFinished({
           outcome: 'failed',
           failure: {
             kind: 'transfer_interrupted',
-            title: '升级过程出现异常',
-            message:
-              `内部错误：${String((e as Error)?.message ?? e)}。设备可能处于“待恢复”状态，请重新扫描；` +
-              '若扫描不到待恢复设备，说明仍在运行旧固件。约 120 秒无操作后设备会自动回到旧固件。',
+            title: um.unexpectedTitle,
+            message: um.unexpectedMessage(String((e as Error)?.message ?? e)),
             canRetry: true,
             rescanRecovery: true,
           },
-        }),
-      );
+        });
+      });
   }, [target, pkg, onFinished]);
 
-  const confirmAbort = () =>
-    Alert.alert('取消升级？', '如果已经开始传输，设备会停在“待恢复”状态，可以稍后重新扫描继续；约 120 秒无操作会自动回到旧固件。', [
-      { text: '继续升级', style: 'cancel' },
-      { text: '取消升级', style: 'destructive', onPress: () => runner().abort() },
+  const confirmAbort = useRef(() => {});
+  confirmAbort.current = () => {
+    const um = getMessages().upgradeScreen;
+    Alert.alert(um.abortAlertTitle, um.abortAlertBody, [
+      { text: um.abortAlertContinue, style: 'cancel' },
+      { text: um.abortAlertConfirm, style: 'destructive', onPress: () => runner().abort() },
     ]);
+  };
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      confirmAbort();
+      confirmAbort.current();
       return true;
     });
     return () => sub.remove();
   }, []);
 
+  const milestones = [
+    u.milestones.connect,
+    u.milestones.bootloader,
+    u.milestones.upload,
+    u.milestones.verify,
+  ];
+  const activeMilestone = milestoneIndex(stageKey);
+
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
-      <Card>
-        <Title>正在升级 {target.name}</Title>
-        <Body>{stage}</Body>
-        <View style={{ height: 14, backgroundColor: colors.border, borderRadius: 7, marginTop: 16, overflow: 'hidden' }}>
-          <View style={{ width: `${percent}%`, height: 14, backgroundColor: colors.primary }} />
+    <ScrollView contentContainerStyle={upgStyles.container}>
+      <Card style={upgStyles.heroCard}>
+        <View style={upgStyles.statusRow}>
+          <PulseDot color={colors.primary} size={8} />
+          <Text style={upgStyles.stageText}>{u.stages[stageKey]}</Text>
         </View>
-        <Text style={{ fontSize: 32, fontWeight: '700', color: colors.text, marginTop: 12, textAlign: 'center' }}>
-          {percent}%
+        <Text style={upgStyles.targetName}>{u.title(target.name)}</Text>
+
+        <Text style={upgStyles.percentText}>
+          {percent}
+          <Text style={upgStyles.percentSign}>%</Text>
         </Text>
-        {speed != null && speed > 0 && (
-          <Body sub>平均速度 {(speed / 1024).toFixed(1)} KB/s</Body>
-        )}
-        {retryInfo && <Notice level="warn">{retryInfo}</Notice>}
-        <Notice level="info">
-          请保持本页面打开、设备靠近手机。屏幕会保持常亮；切到后台时 iOS 会继续传输，Android 会在通知栏显示进度。
-        </Notice>
-        <Button label="取消升级" kind="danger" onPress={confirmAbort} />
+
+        <View style={upgStyles.progressTrack}>
+          <View style={[upgStyles.progressFill, { width: `${percent}%` }]} />
+        </View>
+
+        <View style={upgStyles.metaRow}>
+          {speed != null && speed > 0 ? (
+            <StatusBadge label={u.avgSpeed((speed / 1024).toFixed(1))} tone="neutral" />
+          ) : (
+            <View />
+          )}
+        </View>
+
+        <View style={upgStyles.milestoneRow}>
+          {milestones.map((label, idx) => {
+            const done = activeMilestone > idx || stageKey === 'completed';
+            const active = activeMilestone === idx && stageKey !== 'completed';
+            return (
+              <View key={label} style={upgStyles.milestoneItem}>
+                <View
+                  style={[
+                    upgStyles.milestoneBar,
+                    done && { backgroundColor: colors.okDot },
+                    active && { backgroundColor: colors.primary },
+                  ]}
+                />
+                <Text
+                  style={[
+                    upgStyles.milestoneLabel,
+                    done && { color: colors.ok, fontWeight: '600' },
+                    active && { color: colors.primary, fontWeight: '700' },
+                  ]}
+                >
+                  {label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        {retryState && <Notice level="warn">{u.retryBanner(retryState.n, retryState.max)}</Notice>}
+        <Notice level="info">{u.keepAwakeNotice}</Notice>
+        <Button label={u.cancelButton} kind="danger" onPress={() => confirmAbort.current()} style={{ marginTop: 16 }} />
       </Card>
     </ScrollView>
   );
 }
+
+const upgStyles = StyleSheet.create({
+  container: {
+    padding: 16,
+    paddingBottom: 28,
+  },
+  heroCard: {
+    paddingTop: 22,
+    paddingBottom: 18,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  stageText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: colors.primary,
+    marginLeft: 8,
+  },
+  targetName: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.text,
+    textAlign: 'center',
+  },
+  percentText: {
+    fontSize: 52,
+    fontWeight: '800',
+    color: colors.text,
+    textAlign: 'center',
+    marginTop: 14,
+    marginBottom: 12,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -1.5,
+  },
+  percentSign: {
+    fontSize: 26,
+    fontWeight: '700',
+    color: colors.muted,
+  },
+  progressTrack: {
+    height: 12,
+    backgroundColor: '#E5E7EB',
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: 12,
+    backgroundColor: colors.primary,
+    borderRadius: 6,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    minHeight: 24,
+    marginTop: 10,
+  },
+  milestoneRow: {
+    flexDirection: 'row',
+    marginTop: 16,
+    marginBottom: 6,
+  },
+  milestoneItem: {
+    flex: 1,
+    paddingHorizontal: 3,
+    alignItems: 'center',
+  },
+  milestoneBar: {
+    width: '100%',
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    marginBottom: 6,
+  },
+  milestoneLabel: {
+    fontSize: 11.5,
+    color: colors.muted,
+    fontWeight: '500',
+  },
+});

@@ -7,6 +7,11 @@
  * Behaviour expectations come from ACCEPTANCE §2.1 / §2.2 / §2.3.
  */
 import { classifyDfuError, shouldAutoRetry, abortMessage, DfuContext, DfuStateName } from '../dfuErrors';
+import { setLocale } from '../i18n';
+
+beforeEach(() => {
+  setLocale('zh');
+});
 
 const ctx = (statesSeen: DfuStateName[], startedInRecovery = false): DfuContext => ({ statesSeen, startedInRecovery });
 const PRE: DfuStateName[] = ['connecting', 'starting'];

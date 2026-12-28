@@ -9,6 +9,7 @@ import bundledZip from '../../assets/firmware/orangePro_dfu_sw3.5_hw1.1.zip';
 import { BUNDLED_FIRMWARE } from '../core/bundledFirmware';
 import { PackageReport, parseFileNameVersion, verifyDfuPackage } from '../core/dfuPackage';
 import { Version } from '../core/version';
+import { getMessages } from '../core/i18n';
 
 export interface PackageSelection {
   source: 'bundled' | 'custom';
@@ -24,7 +25,7 @@ const MAX_ZIP_BYTES = 2 * 1024 * 1024;
 async function readBytes(uri: string): Promise<Uint8Array> {
   const f = new File(uri);
   if (typeof f.size === 'number' && f.size > MAX_ZIP_BYTES) {
-    throw new Error('文件过大，不是 OrangeLink 升级包');
+    throw new Error(getMessages().runtime.fileTooLarge);
   }
   return new Uint8Array(await f.arrayBuffer());
 }

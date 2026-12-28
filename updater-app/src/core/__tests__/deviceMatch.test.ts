@@ -15,6 +15,11 @@ import {
   recoveryRetryCriteria,
   selectDevice,
 } from '../deviceMatch';
+import { setLocale } from '../i18n';
+
+beforeEach(() => {
+  setLocale('zh');
+});
 
 const n = (id: string, name = 'OrangePro'): Candidate => ({ id, name, kind: 'normal' });
 const r = (id: string, name = 'OrangeProDfu'): Candidate => ({ id, name, kind: 'recovery' });

@@ -2,6 +2,11 @@
 /// <reference types="node" />
 /** Expectations from ACCEPTANCE §1.2, §1.3, §1.5, §1.6 and the parent brief (recovery path). */
 import { evaluateGate, GateInput, GateResult } from '../gate';
+import { setLocale } from '../i18n';
+
+beforeEach(() => {
+  setLocale('zh');
+});
 
 const V = (major: number, minor: number) => ({ major, minor });
 const ALL = { rileyLinkDisconnected: true, noActiveBolus: true, nearbyAndPhoneCharged: true };

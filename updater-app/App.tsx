@@ -1,28 +1,32 @@
 import React, { useCallback, useState } from 'react';
-import { Platform, SafeAreaView, StatusBar, Text, View } from 'react-native';
+import { Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { ScanScreen } from './src/ui/screens/ScanScreen';
 import { DeviceScreen } from './src/ui/screens/DeviceScreen';
 import { UpgradeScreen } from './src/ui/screens/UpgradeScreen';
 import { ResultScreen } from './src/ui/screens/ResultScreen';
-import { colors } from './src/ui/components';
+import { StepIndicator, colors } from './src/ui/components';
+import { useLocale } from './src/app/locale';
+import { getMessages } from './src/core/i18n';
 import type { DfuRunResult, DfuTarget } from './src/dfu/dfuRunner';
 import type { PackageSelection } from './src/app/firmwareSource';
 
-/** Single-stack state machine: 扫描 → 设备 → 升级 → 结果. */
+/** Single-stack state machine: scan -> device -> upgrade -> result. */
 type Screen =
   | { name: 'scan' }
   | { name: 'device'; target: DfuTarget }
   | { name: 'upgrade'; target: DfuTarget; pkg: PackageSelection }
   | { name: 'result'; target: DfuTarget; pkg: PackageSelection; result: DfuRunResult };
 
-const TITLES: Record<Screen['name'], string> = {
-  scan: '选择设备',
-  device: '设备信息',
-  upgrade: '升级中',
-  result: '结果',
+const STEP_INDEX: Record<Screen['name'], number> = {
+  scan: 0,
+  device: 1,
+  upgrade: 2,
+  result: 3,
 };
 
 export default function App() {
+  const locale = useLocale();
+  const m = getMessages(locale);
   const [screen, setScreen] = useState<Screen>({ name: 'scan' });
   const home = useCallback(() => setScreen({ name: 'scan' }), []);
   const onFinished = useCallback(
@@ -31,34 +35,102 @@ export default function App() {
     [],
   );
 
+  const steps = [m.steps.short.scan, m.steps.short.device, m.steps.short.upgrade, m.steps.short.result];
+
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
       <StatusBar barStyle="dark-content" />
-      <View
-        style={{
-          paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) + 8 : 8,
-          paddingBottom: 8,
-          paddingHorizontal: 16,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          backgroundColor: '#FFF',
-        }}
-      >
-        <Text style={{ fontSize: 13, color: colors.sub }}>OrangeLink 升级助手</Text>
-        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>{TITLES[screen.name]}</Text>
+      <View style={appStyles.header}>
+        <View style={appStyles.brandRow}>
+          <View style={appStyles.brandMark}>
+            <View style={appStyles.brandMarkInner} />
+          </View>
+          <Text style={appStyles.brandText}>{m.common.appName}</Text>
+          {screen.name === 'device' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={home}
+              style={({ pressed }) => [appStyles.backPill, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={appStyles.backPillText}>‹ {m.common.back}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <Text style={appStyles.screenTitle}>{m.steps.titles[screen.name]}</Text>
+        <StepIndicator steps={steps} currentIndex={STEP_INDEX[screen.name]} />
       </View>
-      {screen.name === 'scan' && <ScanScreen onSelect={(target) => setScreen({ name: 'device', target })} />}
-      {screen.name === 'device' && (
-        <DeviceScreen
-          target={screen.target}
-          onBack={home}
-          onStart={(pkg) => setScreen({ name: 'upgrade', target: screen.target, pkg })}
-        />
-      )}
-      {screen.name === 'upgrade' && <UpgradeScreen target={screen.target} pkg={screen.pkg} onFinished={onFinished} />}
-      {screen.name === 'result' && (
-        <ResultScreen target={screen.target} pkgVersion={screen.pkg.version} result={screen.result} onHome={home} />
-      )}
+      <View style={appStyles.body}>
+        {screen.name === 'scan' && <ScanScreen onSelect={(target) => setScreen({ name: 'device', target })} />}
+        {screen.name === 'device' && (
+          <DeviceScreen
+            target={screen.target}
+            onBack={home}
+            onStart={(pkg) => setScreen({ name: 'upgrade', target: screen.target, pkg })}
+          />
+        )}
+        {screen.name === 'upgrade' && <UpgradeScreen target={screen.target} pkg={screen.pkg} onFinished={onFinished} />}
+        {screen.name === 'result' && (
+          <ResultScreen target={screen.target} pkgVersion={screen.pkg.version} result={screen.result} onHome={home} />
+        )}
+      </View>
     </SafeAreaView>
   );
 }
+
+const appStyles = StyleSheet.create({
+  header: {
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) + 10 : 10,
+    paddingBottom: 14,
+    paddingHorizontal: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: '#FFFFFF',
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  brandMark: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  brandMarkInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+  },
+  brandText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.sub,
+    flex: 1,
+  },
+  backPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#F3F4F6',
+  },
+  backPillText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: colors.sub,
+  },
+  screenTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.text,
+    letterSpacing: -0.4,
+  },
+  body: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+});

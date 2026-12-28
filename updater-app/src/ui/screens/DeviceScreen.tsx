@@ -1,10 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DeviceInfo, readDeviceInfo, requestNotificationPermission } from '../../ble/bleClient';
 import { PackageSelection, loadBundledPackage, loadLocalPackage, pickZipFile } from '../../app/firmwareSource';
-import { CHECKLIST_LABELS, GateChecklist, evaluateGate } from '../../core/gate';
+import { useLocale } from '../../app/locale';
+import { getMessages } from '../../core/i18n';
+import { GateChecklist, evaluateGate, getChecklistLabels } from '../../core/gate';
+import { formatPackageIssue } from '../../core/dfuPackage';
 import { formatVersion } from '../../core/version';
-import { Body, Button, Card, CheckRow, KV, Notice, Title } from '../components';
+import {
+  BatteryPill,
+  Body,
+  Button,
+  Card,
+  CheckRow,
+  KV,
+  Notice,
+  SectionHeader,
+  StatusBadge,
+  colors,
+} from '../components';
 import type { DfuTarget } from '../../dfu/dfuRunner';
 
 const EMPTY_CHECKLIST: GateChecklist = {
@@ -22,7 +36,12 @@ export function DeviceScreen({
   onBack: () => void;
   onStart: (pkg: PackageSelection) => void;
 }) {
+  const locale = useLocale();
+  const m = getMessages(locale);
+  const d = m.deviceScreen;
+  const checklistLabels = getChecklistLabels(locale);
   const recovery = target.mode === 'recovery';
+
   const [info, setInfo] = useState<DeviceInfo | null>(null);
   const [infoState, setInfoState] = useState<'idle' | 'loading' | 'error'>(recovery ? 'idle' : 'loading');
   const [infoError, setInfoError] = useState<string | null>(null);
@@ -36,7 +55,7 @@ export function DeviceScreen({
     if (recovery) return;
     setInfoState('loading');
     setInfoError(null);
-    setReflashConfirmed(false); // a fresh read invalidates an earlier "re-flash same version" confirmation
+    setReflashConfirmed(false);
     try {
       setInfo(await readDeviceInfo(target.id));
       setInfoState('idle');
@@ -48,7 +67,7 @@ export function DeviceScreen({
   }, [recovery, target.id]);
 
   const selectBundled = useCallback(async () => {
-    setPkg(null); // never show / gate on the previous package while switching
+    setPkg(null);
     setReflashConfirmed(false);
     setPkgLoading(true);
     setPkgError(null);
@@ -56,7 +75,7 @@ export function DeviceScreen({
       setPkg(await loadBundledPackage());
     } catch (e) {
       setPkg(null);
-      setPkgError(`读取内置升级包失败：${String((e as Error)?.message ?? e)}`);
+      setPkgError(getMessages().deviceScreen.readBundledError(String((e as Error)?.message ?? e)));
     } finally {
       setPkgLoading(false);
       setReflashConfirmed(false);
@@ -67,14 +86,14 @@ export function DeviceScreen({
     setPkgError(null);
     try {
       const file = await pickZipFile();
-      if (!file) return; // cancelled: keep the current package
+      if (!file) return;
       setPkg(null);
       setReflashConfirmed(false);
       setPkgLoading(true);
       setPkg(await loadLocalPackage(file));
     } catch (e) {
       setPkg(null);
-      setPkgError(`读取文件失败：${String((e as Error)?.message ?? e)}`);
+      setPkgError(getMessages().deviceScreen.readFileError(String((e as Error)?.message ?? e)));
     } finally {
       setPkgLoading(false);
     }
@@ -87,30 +106,33 @@ export function DeviceScreen({
 
   const gate = useMemo(
     () =>
-      evaluateGate({
-        mode: target.mode,
-        device: info ? { fw: info.fw, hw: info.hw, batteryPercent: info.batteryPercent } : null,
-        pkg: pkg ? { verified: pkg.report.ok, version: pkg.version, hw: pkg.hw } : null,
-        checklist,
-        reflashConfirmed,
-      }),
-    [target.mode, info, pkg, checklist, reflashConfirmed],
+      evaluateGate(
+        {
+          mode: target.mode,
+          device: info ? { fw: info.fw, hw: info.hw, batteryPercent: info.batteryPercent } : null,
+          pkg: pkg ? { verified: pkg.report.ok, version: pkg.version, hw: pkg.hw } : null,
+          checklist,
+          reflashConfirmed,
+        },
+        locale,
+      ),
+    [target.mode, info, pkg, checklist, reflashConfirmed, locale],
   );
 
   const start = () => {
     if (!pkg || !gate.canStart) return;
     const warnings = gate.issues.filter((i) => i.severity === 'warn').map((i) => `• ${i.message}`);
     Alert.alert(
-      '开始升级？',
+      d.startAlertTitle,
       [
-        `将把 ${pkg.fileName}（${formatVersion(pkg.version)}）刷入“${target.name}”。`,
+        d.startAlertIntro(pkg.fileName, formatVersion(pkg.version, locale), target.name),
         ...warnings,
-        '升级过程中请保持本页面打开、设备靠近手机。',
+        d.startAlertFooter,
       ].join('\n\n'),
       [
-        { text: '取消', style: 'cancel' },
+        { text: m.common.cancel, style: 'cancel' },
         {
-          text: '开始升级',
+          text: d.startAlertConfirm,
           style: 'destructive',
           onPress: async () => {
             await requestNotificationPermission();
@@ -122,90 +144,238 @@ export function DeviceScreen({
   };
 
   const confirmReflash = () =>
-    Alert.alert('重刷相同版本？', '设备已经是这个版本。一般不需要重刷，确定要继续吗？', [
-      { text: '取消', style: 'cancel' },
-      { text: '确定重刷', style: 'destructive', onPress: () => setReflashConfirmed(true) },
+    Alert.alert(d.reflashAlertTitle, d.reflashAlertBody, [
+      { text: m.common.cancel, style: 'cancel' },
+      { text: d.reflashAlertConfirm, style: 'destructive', onPress: () => setReflashConfirmed(true) },
     ]);
 
+  const checkedCount =
+    Number(checklist.rileyLinkDisconnected) + Number(checklist.noActiveBolus) + Number(checklist.nearbyAndPhoneCharged);
+  const pkgIssuesLocalized = useMemo(
+    () => pkg?.report.issues.map((i) => ({ code: i.code, message: formatPackageIssue(i.code, locale) })) ?? [],
+    [pkg, locale],
+  );
+
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
-      <Card>
-        <Title>{target.name}</Title>
+    <ScrollView contentContainerStyle={devStyles.container}>
+      <Card tone={recovery ? 'warn' : 'default'}>
+        <SectionHeader
+          title={target.name}
+          right={
+            <StatusBadge
+              label={recovery ? d.modeRecovery : d.modeNormal}
+              tone={recovery ? 'warn' : 'info'}
+            />
+          }
+        />
         {recovery ? (
-          <Notice level="warn">
-            待恢复设备（bootloader）：无法读取版本和电量，将直接刷写所选升级包。约 120 秒无操作后设备会自动回到旧固件。
-          </Notice>
+          <Notice level="warn">{d.recoveryNotice}</Notice>
         ) : infoState === 'loading' ? (
-          <Body sub>正在连接并读取版本和电量…</Body>
+          <View style={devStyles.loadingRow}>
+            <ActivityIndicator color={colors.primary} style={{ marginRight: 10 }} />
+            <Body sub>{d.readingInfo}</Body>
+          </View>
         ) : info ? (
           <>
-            <KV k="固件版本" v={formatVersion(info.fw)} />
-            <KV k="硬件版本" v={formatVersion(info.hw)} />
-            <KV k="电量" v={info.batteryPercent == null ? '无法读取' : `${info.batteryPercent}%`} />
-            <Body sub>已读取完毕并断开连接。</Body>
+            <View style={devStyles.statGrid}>
+              <View style={devStyles.statCell}>
+                <Text style={devStyles.statLabel}>{d.fwLabel}</Text>
+                <Text style={devStyles.statValue}>{formatVersion(info.fw, locale)}</Text>
+              </View>
+              <View style={devStyles.statDivider} />
+              <View style={devStyles.statCell}>
+                <Text style={devStyles.statLabel}>{d.hwLabel}</Text>
+                <Text style={devStyles.statValue}>{formatVersion(info.hw, locale)}</Text>
+              </View>
+              <View style={devStyles.statDivider} />
+              <View style={devStyles.statCell}>
+                <Text style={devStyles.statLabel}>{d.batteryLabel}</Text>
+                <BatteryPill percent={info.batteryPercent} unknownLabel={d.batteryUnreadable} />
+              </View>
+            </View>
+            <Body muted style={{ marginTop: 10 }}>
+              {d.disconnectedNote}
+            </Body>
           </>
         ) : (
           <>
-            <Notice level="block">读取失败：{infoError}</Notice>
-            <Body sub>请确认 AAPS / Loop / Trio / iAPS 没有连着设备，且设备在手机旁边。</Body>
-            <Button label="重新读取" kind="secondary" onPress={readInfo} />
+            <Notice level="block">{d.readFailed(infoError ?? '')}</Notice>
+            <Body muted style={{ marginTop: 8 }}>
+              {d.readFailedHint}
+            </Body>
+            <Button label={d.reread} kind="secondary" onPress={readInfo} />
           </>
         )}
       </Card>
 
       <Card>
-        <Title>升级包</Title>
-        {pkgLoading && <Body sub>正在校验升级包…</Body>}
+        <SectionHeader
+          title={d.packageTitle}
+          right={
+            pkg ? (
+              <StatusBadge
+                label={pkg.source === 'bundled' ? d.sourceBundled : d.sourceCustom}
+                tone={pkg.source === 'bundled' ? 'brand' : 'neutral'}
+              />
+            ) : undefined
+          }
+        />
+        {pkgLoading && (
+          <View style={devStyles.loadingRow}>
+            <ActivityIndicator color={colors.primary} style={{ marginRight: 10 }} />
+            <Body sub>{d.validatingPackage}</Body>
+          </View>
+        )}
         {pkg && (
           <>
-            <KV k="来源" v={pkg.source === 'bundled' ? '内置' : '本地文件'} />
-            <KV k="文件" v={pkg.fileName} />
-            <KV k="版本" v={pkg.version ? formatVersion(pkg.version) : '未知版本'} />
-            <KV k="适用硬件" v={pkg.hw ? formatVersion(pkg.hw) : '未知'} />
+            {info && pkg.version ? (
+              <View style={devStyles.upgradeBanner}>
+                <Text style={devStyles.upgradeBannerLabel}>{d.upgradePreviewLabel}</Text>
+                <View style={devStyles.upgradeVersions}>
+                  <Text style={devStyles.versionOld}>FW {formatVersion(info.fw, locale)}</Text>
+                  <Text style={devStyles.versionArrow}>→</Text>
+                  <Text style={devStyles.versionNew}>FW {formatVersion(pkg.version, locale)}</Text>
+                </View>
+              </View>
+            ) : null}
+            <KV k={d.sourceLabel} v={pkg.source === 'bundled' ? d.sourceBundled : d.sourceCustom} />
+            <KV k={d.fileLabel} v={pkg.fileName} divider />
+            <KV
+              k={d.versionLabel}
+              v={pkg.version ? formatVersion(pkg.version, locale) : d.unknownVersionValue}
+              divider
+            />
+            <KV k={d.targetHwLabel} v={pkg.hw ? formatVersion(pkg.hw, locale) : m.common.unknown} divider />
+            <KV k={d.shaLabel} v={`${pkg.report.zipSha256.slice(0, 16)}…`} mono divider />
             {pkg.report.ok ? (
-              <Notice level="ok">
-                本地校验通过：仅含应用固件、hw_version=52、sd_req 含 0xB8、大小与 SHA-256 一致、签名有效
-                {pkg.source === 'bundled' ? '、文件 SHA-256 与内置记录一致' : ''}。
-              </Notice>
+              <Notice level="ok">{d.packageOk(pkg.source === 'bundled')}</Notice>
             ) : (
-              pkg.report.issues.map((i) => (
+              pkgIssuesLocalized.map((i) => (
                 <Notice key={i.code} level="block">
                   {i.message}
                 </Notice>
               ))
             )}
-            <Body sub>SHA-256：{pkg.report.zipSha256.slice(0, 16)}…</Body>
           </>
         )}
         {pkgError && <Notice level="block">{pkgError}</Notice>}
-        <Button label="选择本地 zip（高级）" kind="secondary" onPress={pickLocal} />
-        {pkg?.source === 'custom' && <Button label="改用内置固件" kind="secondary" onPress={selectBundled} />}
+        <Button label={d.pickLocalZip} kind="ghost" onPress={pickLocal} style={{ marginTop: 12 }} />
+        {pkg?.source === 'custom' && <Button label={d.useBundled} kind="secondary" onPress={selectBundled} />}
       </Card>
 
       <Card>
-        <Title>升级前确认</Title>
-        {(Object.keys(CHECKLIST_LABELS) as (keyof GateChecklist)[]).map((k) => (
+        <SectionHeader
+          title={d.checklistTitle}
+          right={<StatusBadge label={`${checkedCount}/3`} tone={checkedCount === 3 ? 'ok' : 'neutral'} />}
+        />
+        {(['rileyLinkDisconnected', 'noActiveBolus', 'nearbyAndPhoneCharged'] as const).map((k, idx, arr) => (
           <CheckRow
             key={k}
             checked={checklist[k]}
-            label={CHECKLIST_LABELS[k]}
+            label={checklistLabels[k]}
+            last={idx === arr.length - 1}
             onToggle={() => setChecklist((c) => ({ ...c, [k]: !c[k] }))}
           />
         ))}
       </Card>
 
-      <Card>
-        <Title>检查结果</Title>
-        {gate.issues.length === 0 && <Notice level="ok">全部检查通过，可以开始升级。</Notice>}
+      <Card tone={gate.issues.length === 0 ? 'ok' : 'default'}>
+        <SectionHeader title={d.gateTitle} />
+        {gate.issues.length === 0 && <Notice level="ok">{d.gateAllOk}</Notice>}
         {gate.issues.map((i) => (
           <Notice key={i.code} level={i.severity}>
             {i.message}
           </Notice>
         ))}
-        {gate.needsReflashConfirm && <Button label="我确认要重刷相同版本" kind="secondary" onPress={confirmReflash} />}
-        <Button label="开始升级" onPress={start} disabled={!gate.canStart} />
-        <Button label="返回扫描" kind="secondary" onPress={onBack} />
+        {gate.needsReflashConfirm && (
+          <Button label={d.confirmReflashButton} kind="secondary" onPress={confirmReflash} />
+        )}
+        <Button label={d.startUpdate} onPress={start} disabled={!gate.canStart} />
+        <Button label={d.backToScan} kind="ghost" onPress={onBack} />
       </Card>
     </ScrollView>
   );
 }
+
+const devStyles = StyleSheet.create({
+  container: {
+    padding: 16,
+    paddingBottom: 28,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+  },
+  statGrid: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.divider,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+  },
+  statCell: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  statDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: colors.border,
+  },
+  statLabel: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: colors.muted,
+    marginBottom: 4,
+  },
+  statValue: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+  upgradeBanner: {
+    backgroundColor: colors.primarySoft,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  upgradeBannerLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.primary,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  upgradeVersions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  versionOld: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.sub,
+    fontVariant: ['tabular-nums'],
+  },
+  versionArrow: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.primary,
+    marginHorizontal: 12,
+  },
+  versionNew: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+});

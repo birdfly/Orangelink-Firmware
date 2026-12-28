@@ -18,6 +18,7 @@ import {
 import { ALT_DFU_NAME_PREFIX } from '../core/constants';
 import { findDevice } from '../ble/bleClient';
 import { recoveryRetryCriteria } from '../core/deviceMatch';
+import { getMessages } from '../core/i18n';
 
 export interface DfuTarget {
   id: string;
@@ -144,16 +145,14 @@ export class DfuRunner {
     let retries = 0;
     for (;;) {
       if (!(await verifyFile())) {
+        const rm = getMessages().runtime;
         return {
           outcome: 'failed',
           failure: {
             kind: 'package_error',
-            title: '升级包校验失败',
+            title: rm.revalidateFailedTitle,
             message:
-              '开始传输前重新校验升级包未通过（文件可能被修改或损坏），已停止。' +
-              (retries > 0 || startedInRecovery0
-                ? '设备可能处于“待恢复”状态，请重新选择升级包后从扫描页继续；约 120 秒无操作会自动回到旧固件。'
-                : '设备未被改动。'),
+              retries > 0 || startedInRecovery0 ? rm.revalidateFailedInRecovery : rm.revalidateFailedBefore,
             canRetry: false,
             rescanRecovery: retries > 0 || startedInRecovery0,
           },
@@ -169,7 +168,7 @@ export class DfuRunner {
         outcome: 'failed',
         failure: {
           ...failure,
-          message: `${failure.message}（未能自动找到这台设备的待恢复广播，请在扫描页的“待恢复”列表中手动选择继续。）`,
+          message: `${failure.message}${getMessages().runtime.manualRecoveryHint}`,
         },
       };
       if (!criteria) return manual;

@@ -5,6 +5,7 @@
  * `addr.addr[0] += 1` — the least-significant octet (= last octet of an Android MAC string) incremented
  * as uint8, wrapping 0xFF→0x00 with no carry. Nordic's Android BootloaderScannerFactory does the same.
  */
+import { Locale, getMessages } from './i18n';
 
 export interface Candidate {
   id: string;
@@ -74,29 +75,31 @@ export type PostCheckTargetPlan =
   | { action: 'unverified'; reason: string };
 
 /** Which normal-mode device (if any) may be read back after DFU. `found` = normal-mode scan results. */
-export function planPostCheckTarget(o: {
-  platform: 'ios' | 'android';
-  startedMode: 'normal' | 'recovery';
-  targetId: string;
-  found: readonly Candidate[];
-}): PostCheckTargetPlan {
+export function planPostCheckTarget(
+  o: {
+    platform: 'ios' | 'android';
+    startedMode: 'normal' | 'recovery';
+    targetId: string;
+    found: readonly Candidate[];
+  },
+  locale?: Locale,
+): PostCheckTargetPlan {
+  const dm = getMessages(locale).deviceMatch;
   const normals = o.found.filter((d) => d.kind === 'normal');
   const exact = (id: string): PostCheckTargetPlan => {
     const d = selectDevice(normals, { preferId: id });
-    return d
-      ? { action: 'read', deviceId: d.id }
-      : { action: 'unverified', reason: `没有扫描到刚升级的设备（${id}）。它可能仍在重启，或已被 AAPS / Loop 等 App 连接。` };
+    return d ? { action: 'read', deviceId: d.id } : { action: 'unverified', reason: dm.targetNotFound(id) };
   };
   if (o.startedMode === 'normal') return exact(o.targetId);
   if (o.platform === 'android') {
     const app = appMacFromBootloaderMac(o.targetId);
-    if (!app) return { action: 'unverified', reason: '无法从待恢复设备地址推算出正常模式地址。' };
+    if (!app) return { action: 'unverified', reason: dm.cannotDeriveAppMac };
     return exact(app);
   }
   // iOS: bootloader and app have unrelated CoreBluetooth identifiers → needs the user's confirmation.
   if (normals.length === 1) return { action: 'confirm', device: normals[0] };
   if (normals.length === 0) {
-    return { action: 'unverified', reason: '没有扫描到正常模式的 OrangeLink。它可能仍在重启，或已被其他 App 连接。' };
+    return { action: 'unverified', reason: dm.noNormalDevice };
   }
-  return { action: 'unverified', reason: '附近有多台 OrangeLink，无法确定哪一台是刚升级的设备。请只保留这一台后重新复核。' };
+  return { action: 'unverified', reason: dm.multipleNormalDevices };
 }
